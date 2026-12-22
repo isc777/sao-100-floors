@@ -40,15 +40,15 @@ export const BELLS = [
 
 export const NPCS = [
   {
-    id: 'maren', x: 6.4, z: 103, face: -Math.PI / 2, coat: 0x5b3a29, hat: 0x3b2a20, scarf: 0x9c2f22, badge: true,
+    id: 'maren', x: 6.4, z: 103, face: -Math.PI / 2,
     name: { zh: '瑪倫・鐸', en: 'Maren Doe' }, role: { zh: '警長', en: 'Sheriff' },
   },
   {
-    id: 'eli', x: -6.4, z: 71, face: Math.PI / 2, coat: 0xd8cdb4, hat: 0x6d5a44, scarf: 0x3f6b66,
+    id: 'eli', x: -6.4, z: 71, face: Math.PI / 2,
     name: { zh: '伊萊・柯特', en: 'Eli Cote' }, role: { zh: '鎮醫', en: 'Doctor' },
   },
   {
-    id: 'brandt', x: MINE.x + 15, z: MINE.z + 5, face: 1.1, coat: 0x4b4640, hat: 0x7a5a34, scarf: 0xb07a35, short: true,
+    id: 'brandt', x: MINE.x + 15, z: MINE.z + 5, face: 1.1, short: true,
     name: { zh: '布蘭特・沉岩', en: 'Brandt Deeprock' }, role: { zh: '礦坑工匠', en: 'Mine smith' },
   },
 ];
@@ -89,8 +89,17 @@ export const MOBS = [
 ];
 
 export const MOB_DEF = {
-  wasp: { name: { zh: '鏽翅巨蜂', en: 'Rustwing Wasp' }, lv: 47, hp: 1500, dmg: 620, speed: 5.2, tell: 0.85, range: 6.5, hitR: 1.7, r: 0.8 },
-  crawler: { name: { zh: '沙棘巨蜈', en: 'Thornback Crawler' }, lv: 48, hp: 2100, dmg: 780, speed: 3.9, tell: 0.95, range: 3.6, hitR: 2.1, r: 1.0 },
+  wasp: { name: { zh: '鏽翅巨蜂', en: 'Rustwing Wasp' }, lv: 47, hp: 1500, speed: 5.2, r: .8, near: 5.2, moves: ['dive', 'sting', 'gust'] },
+  crawler: { name: { zh: '沙棘巨蜈', en: 'Thornback Crawler' }, lv: 48, hp: 2100, speed: 3.9, r: 1, near: 3.6, moves: ['bite', 'lunge', 'coil'] },
+};
+/** 小怪招式。預警一律 0.8 秒以上；r／arc 是地面標示的形狀，也就是實際判定範圍。at＝出手後多久判定，leap＝騰空高度，push＝擊退距離 */
+export const MOVES = {
+  dive: { dmg: 620, tell: .85, min: 3.2, max: 7.4, r: 7.8, arc: .5, at: .2, dur: .5, dash: 17 },
+  sting: { dmg: 460, tell: .8, min: 0, max: 3.8, r: 3.9, arc: 1, at: .14, dur: .45, dash: 4, poison: 4 },
+  gust: { dmg: 240, tell: .9, min: 0, max: 5.4, r: 5.8, arc: 1.7, at: .18, dur: .7, push: 3.6, parry: false },
+  bite: { dmg: 780, tell: .95, min: 0, max: 4.4, r: 4.5, arc: 1.2, at: .14, dur: .5, dash: 5, poison: 4 },
+  lunge: { dmg: 680, tell: 1, min: 4.4, max: 9.5, r: 2.5, at: .5, dur: .66, leap: 1.4 },
+  coil: { dmg: 520, tell: 1, min: 0, max: 3.6, r: 3.9, arc: 6.3, at: .3, dur: .8, parry: false, jump: true },
 };
 
 export const BOSS = {
