@@ -58,7 +58,7 @@ export function createGrass(scene, land, { size = 38, count = { high: 13000, med
 }
 
 /** 水面：依水深由透到濃，岸邊泡沫與浮萍，下雨時有雨點漣漪 */
-export function waterMaterial(land, ripple, { deep = 0x0d1f19, shallow = 0x4a5a3a, scum = 0x55702a } = {}) {
+export function waterMaterial(land, ripple, { deep = 0x0a1a15, shallow = 0x3d4a2c, scum = 0x4d6628 } = {}) {
   const U = { uLand: { value: land.t }, uNoise: { value: noise() }, uRip: { value: ripple }, uT: { value: 0 }, uRain: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShal: { value: new THREE.Color(shallow) }, uScum: { value: new THREE.Color(scum) } };
   const m = new THREE.MeshStandardMaterial({ roughness: .09, metalness: 0, transparent: true, envMapIntensity: .62 }); m.userData.u = U;
   m.onBeforeCompile = q => {
@@ -75,7 +75,11 @@ export function waterMaterial(land, ripple, { deep = 0x0d1f19, shallow = 0x4a5a3
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .85, max(wScum, wFoam));')
       .replace('#include <normal_fragment_maps>', `float wd = length(vWp - cameraPosition), wf = 1. / (1. + wd * .035);
       vec2 wn = rn(vWp.xz * .021 + uT * vec2(.009, .006)) * .6 + rn(vWp.zx * .058 - uT * vec2(.013, .009)) * .4 + rn(vWp.xz * .13 + uT * vec2(-.019, .023)) * .18; wn *= (.085 + uRain * .12) * wf; if (uRain > .01) wn += (drops(vWp.xz * 1.6, 1.) + drops(vWp.xz * 2.7 + 5., 7.)) * .5 * uRain * smoothstep(26., 6., wd); wn *= 1. - wScum * .7;
-      normal = normalize((viewMatrix * vec4(wn.x, 1., wn.y, 0.)).xyz);`);
+      normal = normalize((viewMatrix * vec4(wn.x, 1., wn.y, 0.)).xyz);`)
+      // 林間的水映的是樹牆，不是整片天空：反射方向偏低時換成帶樹影輪廓的暗綠，只有仰角夠高才映天光
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec3 wv = normalize(vWp - cameraPosition), rv = reflect(wv, normalize(vec3(wn.x * 1.6, 1., wn.y * 1.6))); float az = atan(rv.x, rv.z), tl = texture2D(uNoise, vec2(az * .95, .37)).g * .5 + texture2D(uNoise, vec2(az * 3.7, .61)).g * .3 + texture2D(uNoise, vec2(az * 11., .13)).g * .2, trunk = smoothstep(.5, .72, texture2D(uNoise, vec2(az * 6.3, .83)).g);
+      float sky = smoothstep(-.05, .11, rv.y - .02 - tl * .5); sky = max(sky, .22 * trunk * smoothstep(.0, .14, rv.y)); reflectedLight.indirectSpecular *= mix(vec3(.17, .235, .145), vec3(.7, .78, .76), sky); }`);
   }; return m;
 }
 

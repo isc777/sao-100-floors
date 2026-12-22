@@ -38,10 +38,10 @@ export const GATES = [
 ];
 
 export const NPCS = [
-  { id: 'talia', x: 5, z: 88, face: 0, coat: 0x3a6f8c, hat: 0xc8a662, scarf: 0xe8e2cf, name: { zh: '塔莉亞・汲水', en: 'Talia Veinwell' }, role: { zh: '水務官', en: 'Water officer' } },
-  { id: 'baru', x: 13, z: 103, face: -1.5, coat: 0x8a5230, hat: 0xb99654, scarf: 0x6d4a2c, short: true, name: { zh: '巴魯・蒸餾師', en: 'Baru Stillmaker' }, role: { zh: '蒸餾匠人', en: 'Distiller' } },
-  { id: 'oren', x: -11, z: 99, face: 1.4, coat: 0xb08a2e, hat: 0xcfae6c, scarf: 0x7a2f28, name: { zh: '奧倫・鹽秤', en: 'Oren Saltscale' }, role: { zh: '鹽商', en: 'Salt merchant' } },
-  { id: 'sia', x: 60, z: 11, face: -.6, coat: 0x41653f, hat: 0x9fa65a, scarf: 0xc9b27a, name: { zh: '希婭・根讀者', en: 'Sia Rootreader' }, role: { zh: '濕木林嚮導', en: 'Wetwood guide' } },
+  { id: 'talia', x: 5, z: 88, face: 0, name: { zh: '塔莉亞・汲水', en: 'Talia Veinwell' }, role: { zh: '水務官', en: 'Water officer' } },
+  { id: 'baru', x: 13, z: 103, face: -1.5, short: true, name: { zh: '巴魯・蒸餾師', en: 'Baru Stillmaker' }, role: { zh: '蒸餾匠人', en: 'Distiller' } },
+  { id: 'oren', x: -11, z: 99, face: 1.4, name: { zh: '奧倫・鹽秤', en: 'Oren Saltscale' }, role: { zh: '鹽商', en: 'Salt merchant' } },
+  { id: 'sia', x: 60, z: 11, face: -.6, name: { zh: '希婭・根讀者', en: 'Sia Rootreader' }, role: { zh: '濕木林嚮導', en: 'Wetwood guide' } },
 ];
 
 export const LINES = {
@@ -80,9 +80,22 @@ export const MOBS = [
   { kind: 'guard', x: -70, z: -32 }, { kind: 'guard', x: 62, z: -58 }, { kind: 'guard', x: -18, z: -102 }, { kind: 'guard', x: 4, z: -138 },
 ];
 export const MOB_DEF = {
-  croc: { name: { zh: '沼澤鱷', en: 'Marsh Crocodile' }, lv: 30, hp: 1050, dmg: 560, speed: 3.3, swim: 6.2, tell: .85, range: 3.9, hitR: 3.3, r: 1.1, dash: 8, bleed: 5 },
-  frog: { name: { zh: '濕地蛙兵', en: 'Frog Soldier' }, lv: 31, hp: 900, dmg: 480, speed: 4.6, swim: 5, tell: .8, range: 5.4, hitR: 2, r: .7, dash: 13 },
-  guard: { name: { zh: '鱷魚侍衛', en: 'Crocodile Guard' }, lv: 32, hp: 1700, dmg: 720, speed: 3.8, swim: 4.4, tell: 1, range: 3.8, hitR: 3.4, r: .9, dash: 6 },
+  croc: { name: { zh: '沼澤鱷', en: 'Marsh Crocodile' }, lv: 30, hp: 1050, speed: 3.3, swim: 6.2, r: 1.1, near: 3.6, moves: ['bite', 'tail', 'lunge'] },
+  frog: { name: { zh: '濕地蛙兵', en: 'Frog Soldier' }, lv: 31, hp: 900, speed: 4.6, swim: 5, r: .7, near: 4.6, moves: ['thrust', 'slam', 'lash'] },
+  guard: { name: { zh: '鱷魚侍衛', en: 'Crocodile Guard' }, lv: 32, hp: 1700, speed: 3.8, swim: 4.4, r: .9, near: 3.4, moves: ['chop', 'sweep', 'bash'] },
+};
+/** 小怪招式。預警一律 0.8 秒以上；r／arc／back 是地面標示的形狀，也就是實際判定範圍。at＝出手後多久判定，leap＝騰空高度 */
+export const MOVES = {
+  bite: { dmg: 560, tell: .85, min: 0, max: 4.6, r: 4.3, arc: 1.5, at: .12, dur: .42, dash: 5, bleed: 5, next: 'roll' },
+  tail: { dmg: 430, tell: .9, min: 0, max: 4.4, r: 4.4, arc: 4.2, back: true, at: .16, dur: .5, parry: false, jump: true, side: true },
+  lunge: { dmg: 600, tell: 1, min: 4.4, max: 9.5, r: 2.5, at: .5, dur: .62, leap: 1.5, bleed: 5 },
+  roll: { dmg: 380, tell: .8, min: 9, max: 0, r: 3.1, arc: 6.3, at: .3, dur: .85, parry: false },
+  thrust: { dmg: 480, tell: .8, min: 0, max: 5.6, r: 5.6, arc: .62, at: .14, dur: .42, dash: 10 },
+  slam: { dmg: 560, tell: .95, min: 3.6, max: 10, r: 2.6, at: .55, dur: .7, leap: 3.2, parry: false },
+  lash: { dmg: 260, tell: .8, min: 3, max: 7, r: 6.8, arc: .34, at: .16, dur: .42, pull: 3.2 },
+  chop: { dmg: 720, tell: 1, min: 0, max: 4, r: 4.4, arc: .95, at: .14, dur: .5, dash: 3 },
+  sweep: { dmg: 600, tell: 1, min: 0, max: 3.8, r: 4.2, arc: 3.6, at: .16, dur: .55, dash: 1.5 },
+  bash: { dmg: 340, tell: .8, min: 0, max: 3.4, r: 3.4, arc: 1.5, at: .12, dur: .42, dash: 9, daze: .75 },
 };
 export const BOSS = {
   name: { zh: '鱷魚王・琦利克', en: 'Qilike the Crocodile King' }, bars: 5, hp: 36000,
