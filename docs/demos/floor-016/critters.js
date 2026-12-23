@@ -64,7 +64,7 @@ export function createCritters({ scene, world, player, sound, vfx, mobs, danger,
   // ── 魚躍 ──
   const jump = { n: node(kit.jumpfish, { near: 1e9, max: 60, shadow: false }), t: -1, wait: 6, x: 0, z: 0, yaw: 0, h: .7, s: 1 };
   function leap(dt) {
-    if (jump.t < 0) { if ((jump.wait -= dt) > 0) return; jump.wait = rnd(9, 22); if (danger() > .5) return; const a = rnd(0, TAU), r = rnd(9, 24), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r; if (world.height(x, z) > -1.4 || world.floorAt(x, z, 3) > .05) return; Object.assign(jump, { t: 0, x, z, yaw: rnd(0, TAU), h: rnd(.45, 1), s: rnd(.8, 1.5) }); vfx.splash(x, z, .3); if (r < 18) sound.play('plop'); }
+    if (jump.t < 0) { if ((jump.wait -= dt) > 0) return; jump.wait = .4; if (danger() > .5) return; const a = rnd(0, TAU), r = rnd(9, 24), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r; if (world.height(x, z) > -1.4 || world.floorAt(x, z, 3) > .05) return; /* 挑到淺水就很快再挑一次 */ jump.wait = rnd(9, 22); Object.assign(jump, { t: 0, x, z, yaw: rnd(0, TAU), h: rnd(.45, 1), s: rnd(.8, 1.5) }); vfx.splash(x, z, .3); if (r < 18) sound.play('plop'); }
     jump.t += dt / .72; const k = jump.t; if (k >= 1) { jump.t = -1; show(jump.n, false); const e = 1.1 * jump.s; vfx.splash(jump.x + Math.sin(jump.yaw) * e, jump.z + Math.cos(jump.yaw) * e, .42); if (away(jump, player.pos.x, player.pos.z) < 18) sound.play('plop'); return; }
     const e = k * 1.1 * jump.s; jump.n.position.set(jump.x + Math.sin(jump.yaw) * e, -.1 + 4 * jump.h * k * (1 - k), jump.z + Math.cos(jump.yaw) * e); jump.n.rotation.set((k - .5) * 2.1, jump.yaw, k * 1.4, 'YXZ'); jump.n.scale.setScalar(jump.s); show(jump.n, true);
   }

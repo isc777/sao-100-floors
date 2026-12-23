@@ -41,8 +41,8 @@ export function createDecks() {
     list,
     disc(cx, cz, r, y) { put(cx - r, cx + r, cz - r, cz + r, (x, z) => ((x - cx) ** 2 + (z - cz) ** 2 <= r * r ? y : NONE)); },
     sector(cx, cz, r0, r1, a0, a1, y) { const m = (a0 + a1) / 2, w = (a1 - a0) / 2; put(cx - r1, cx + r1, cz - r1, cz + r1, (x, z) => { const d = Math.hypot(x - cx, z - cz); return d < r0 || d > r1 || Math.abs(((Math.atan2(x - cx, z - cz) - m + Math.PI * 5) % TAU) - Math.PI) > w ? NONE : y; }); },
-    /** f(t) 為弧形橋面的高度；crown 讓倒木的頂面中間高、兩側低 */
-    strip({ ax, az, bx, bz, r, y0, y1 = y0, f = null, crown = 0 }) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; put(Math.min(ax, bx) - r, Math.max(ax, bx) + r, Math.min(az, bz) - r, Math.max(az, bz) + r, (x, z) => { const t = ((x - ax) * dx + (z - az) * dz) / L; if (t < -.02 || t > 1.02) return NONE; const k = clamp(t), ex = x - ax - dx * t, ez = z - az - dz * t, d = ex * ex + ez * ez; return d > r * r ? NONE : (f ? f(k) : y0 + (y1 - y0) * k) - d * crown; }); },
+    /** f(t) 為弧形橋面的高度；w(t) 為沿途的半寬（r 是最寬處）；crown 讓倒木的頂面中間高、兩側低 */
+    strip({ ax, az, bx, bz, r, y0, y1 = y0, f = null, w = null, crown = 0 }) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; put(Math.min(ax, bx) - r, Math.max(ax, bx) + r, Math.min(az, bz) - r, Math.max(az, bz) + r, (x, z) => { const t = ((x - ax) * dx + (z - az) * dz) / L; if (t < -.02 || t > 1.02) return NONE; const k = clamp(t), ex = x - ax - dx * t, ez = z - az - dz * t, d = ex * ex + ez * ez; return d > (w ? w(k) ** 2 : r * r) ? NONE : (f ? f(k) : y0 + (y1 - y0) * k) - d * crown; }); },
     ready() { deckMap = new Map(); for (const d of list) index(deckMap, d, d.x0, d.x1, d.z0, d.z1); },
   };
 }

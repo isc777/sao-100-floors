@@ -34,9 +34,10 @@ export function bakeGlow(lamps, { x0, z0, x1, z1, cell = .75, walls = [] }) {
 }
 /** 每格更新亮度：k 為入夜程度，t 用來讓火光微微晃動 */
 export function glowLevel(k, t = 0) { u.uGC.value.copy(WARM).multiplyScalar(k * (1 + Math.sin(t * 9.1) * .02 + Math.sin(t * 5.3 + 1) * .03)); }
-/** 天空的環境光要好幾秒才算得出來。先給一張同尺寸的漸層頂著，材質就不必因為環境光後來才出現而整批重新編譯 */
+/** 天空的環境光要好幾秒才算得出來。先給一張同尺寸的漸層頂著，材質就不必因為環境光後來才出現而整批重新編譯。
+ *  手機檔的天空不算環境光：改給一張固定的白天漸層並回傳，亮度由呼叫端跟著天色調，金屬與濕面才不會死黑 */
 export function firstEnv(renderer, scene, sky) {
-  const size = sky.quality?.envSize; if (!size || scene.environment) return; const l = sky.lighting, a = l.hemiSky.clone().multiplyScalar(l.hemiIntensity * .5), b = l.hemiGround.clone().multiplyScalar(l.hemiIntensity * .4);
+  const size = sky.quality?.envSize; if (scene.environment) return null; const l = sky.lighting, a = l.hemiSky.clone().multiplyScalar(l.hemiIntensity * .5), b = l.hemiGround.clone().multiplyScalar(l.hemiIntensity * .4); if (!size) { a.setRGB(.36, .44, .41); b.setRGB(.075, .08, .095); }
   const g = new THREE.SphereGeometry(5, 12, 8), y = g.attributes.position, c = new Float32Array(y.count * 3), k = new THREE.Color(), m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, toneMapped: false }), s = new THREE.Scene(); for (let i = 0; i < y.count; i++) k.lerpColors(b, a, THREE.MathUtils.smoothstep(y.getY(i), -1.5, 1.5)).toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, m));
-  const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false }); new THREE.CubeCamera(.1, 20, cube).update(renderer, s); scene.environment = new THREE.PMREMGenerator(renderer).fromCubemap(cube.texture).texture; cube.dispose(); g.dispose(); m.dispose();
+  const cube = new THREE.WebGLCubeRenderTarget(size || 16, { type: THREE.HalfFloatType, generateMipmaps: false }); new THREE.CubeCamera(.1, 20, cube).update(renderer, s); scene.environment = new THREE.PMREMGenerator(renderer).fromCubemap(cube.texture).texture; cube.dispose(); g.dispose(); m.dispose(); return size ? null : scene.environment;
 }
