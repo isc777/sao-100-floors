@@ -26,15 +26,17 @@
   <section id="quest"><b id="q-title"></b><p id="q-text"></p></section>
   <section id="boss" hidden><b id="boss-name"></b><div id="boss-bars"></div><small id="boss-phase"></small></section>
   <section id="items"><span id="i-crystal"></span><span id="i-antidote"></span></section>
+  <section id="helm" hidden><span>獨木舟</span><div class="bar"><i></i></div><b></b></section>
   <div id="prompt" hidden></div>
 </div>
 <div id="labels" aria-hidden="true"></div>
 <div id="zone" aria-live="polite"><b></b><span></span></div>
 <div id="toast" role="status"></div>
-<section id="talk" hidden><b id="talk-name"></b><p id="talk-line"></p><button id="talk-ok" type="button"></button></section>
+<section id="talk" hidden><b id="talk-name"></b><p id="talk-line"></p><div id="talk-row"><button id="talk-ok" type="button"></button></div></section>
 <div id="hurt"></div>
 <section id="over" hidden><h2 id="over-title"></h2><p id="over-text"></p><button id="over-ok" type="button"></button></section>
 <dialog id="menu" aria-label="選單"></dialog>
+<dialog id="log" aria-label="魚譜"></dialog>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

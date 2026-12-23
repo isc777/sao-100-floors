@@ -1,13 +1,14 @@
 """第 16 層鎮民雕塑，外貌依 floors/floor-016/npcs/ 四張角色卡。用法：python3 bake-townsfolk.py <輸出資料夾>（依賴同 bake-creatures.py）
-身體原點在腳底、頭部原點在頸根、手臂沿 +Y（遠端為正）。五官由 creatures.js 貼在臉上，這裡只雕輪廓。"""
+軀幹與外衣下襬的原點在骨盆中心、頭部在頸根、手臂沿 +Y、腿沿 −Y，與 folk.py 同一套骨架。五官由 folk.js 貼在臉上，這裡只雕輪廓。"""
 import sys, numpy as np
 from sculpt import Clay, bake, rgb, noise
+from folk import leg
 BRASS, LEATHER, STRAW, IRON, LINEN = 0xc9973f, 0x5b3d25, 0xc2a563, 0x8d9294, 0xd9cfb4
 W = dict(
-    talia=dict(skin=0xe2b594, hair=0x4a3327, coat=0x476577, trim=0xe4dcc6, pants=0x2c3138, boot=0x4a3524, w=.92, long=.36),
-    baru=dict(skin=0xc98f68, hair=0x8f8a82, coat=0x7a5438, trim=0x4e3626, pants=0x3c3a36, boot=0x33271c, w=1.22, long=.74),
+    talia=dict(skin=0xe2b594, hair=0x4a3327, coat=0x476577, trim=0xe4dcc6, pants=0x2c3138, boot=0x4a3524, w=.93, long=.36),
+    baru=dict(skin=0xc98f68, hair=0x8f8a82, coat=0x7a5438, trim=0x4e3626, pants=0x3c3a36, boot=0x33271c, w=1.22, long=.62),
     oren=dict(skin=0xcf9d75, hair=0x3a2d25, coat=0x9a8455, trim=0x7d443b, pants=0x4b4335, boot=0x584129, w=1.02, long=.3),
-    sia=dict(skin=0xd9a57c, hair=0x7d7458, coat=0x56674c, trim=0xc4b284, pants=0x5e5138, boot=0, w=.86, long=.72))
+    sia=dict(skin=0xd9a57c, hair=0x7d7458, coat=0x56674c, trim=0xc4b284, pants=0x5e5138, boot=0x5b3d25, w=.88, long=.66))
 def cloth(seed, amt=.1):
     n = noise((96, 96, 96), 1.7, seed); fine = noise((96, 96, 96), .7, seed + 1)
     def f(P, N, C, occ):
@@ -16,23 +17,12 @@ def cloth(seed, amt=.1):
 def edge_wear(light=1.18):
     def f(P, N, C, occ): m = np.clip((occ - .93) * 14, 0, 1); C[:, :3] *= (1 + (light - 1) * m)[:, None]; return C
     return f
-def body(who, tris):
+def body(who, part, tris):
+    """part：torso 腰部以上，skirt 外衣下襬與圍裙"""
     s = W[who]; w = s['w']; c = Clay([-.5, -.03, -.36], [.5, 1.5, .4], .0082); r = np.random.default_rng(len(who) * 7 + 3); coat, trim = s['coat'], s['trim']; hem = s['long']
-    # 腿與鞋
-    for k in (-1, 1):
-        x = k * .095 * (w * .5 + .5); z0 = .015 * k
-        if s['boot']:
-            c.cap([x, .5, z0], [x * .9, .92, 0], .07 * w, .098 * w, s['pants'], .03, rough=.9); c.cap([x * 1.02, .3, z0 - .005], [x, .52, z0], .058 * w, .07 * w, s['pants'], .02, rough=.9)
-            c.cap([x * 1.04, .1, z0 - .02], [x * 1.02, .38, z0 - .008], .056 * w, .068 * w, s['boot'], .01, rough=.6); c.ring([x * 1.02, .385, z0 - .008], .069 * w, .013, s['boot'], .006, rough=.55); c.ring([x * 1.04, .2, z0 - .015], .063 * w, .009, trim if who == 'baru' else LEATHER, .005, rough=.5)
-            c.ell([x * 1.06, .05, z0 + .03], [.047, .05, .108], s['boot'], .03, rough=.55); c.ell([x * 1.06, .012, z0 + .03], [.049, .013, .111], 0x2a2019, .004, rough=.9); c.slab([x * 1.06, .1, z0 + .046], [.03, .012, .03], BRASS, .006, .005, rot=(.5, 0, 0), rough=.35)
-        else: # 赤腳與腳踝繩
-            c.cap([x, .5, z0], [x * .9, .9, 0], .064, .09, s['pants'], .03, rough=.9); c.cap([x * 1.02, .4, z0], [x, .52, z0], .062, .066, s['pants'], .015, rough=.9); c.ring([x * 1.02, .4, z0], .06, .011, trim, .006, rough=.9)
-            c.cap([x * 1.04, .09, z0 - .015], [x * 1.02, .4, z0 - .006], .034, .05, s['skin'], .02, rough=.62); c.ell([x * 1.08, .04, z0 + .04], [.042, .036, .105], s['skin'], .03, rough=.62); c.ell([x * 1.05, .045, z0 - .035], [.034, .04, .04], s['skin'], .025, rough=.62)
-            for i in range(5): c.ell([x * 1.08 + k * (i * .0165 - .03), .024, z0 + .142 - i * .009], [.0115 - i * .0008, .013, .019], s['skin'], .008, rough=.6)
-            for y in (.115, .135): c.ring([x * 1.04, y, z0 - .012], .04, .007, LEATHER, .004, rough=.85)
     # 上身與外衣
     prof = [[hem, .235, .17, .17, 0], [hem + .22, .19, .145, .145, 0], [.93, .165, .125, .12, 0], [1.02, .15, .11, .108, .002], [1.15, .168, .122, .112, .004], [1.28, .182, .118, .108, .002], [1.37, .14, .088, .088, -.004], [1.43, .068, .06, .06, -.008]]
-    if hem > .7: prof = [[hem, .2, .15, .15, 0], [.86, .185, .14, .138, 0]] + prof[2:]
+    if hem > .55: prof = [[hem, .2, .15, .15, 0], [.86, .185, .14, .138, 0]] + prof[2:]
     c.loft([[y, a * w, b * w, d * w, e] for y, a, b, d, e in prof], coat, None, axis=1, power=2.15, k=.02, rough=.88)
     for k in (-1, 1): c.ell([k * .142 * w, 1.335, -.004], [.052 * w, .052, .056 * w], coat, .055, rough=.88); c.cap([k * .05, 1.42, -.01], [k * .15 * w, 1.365, -.006], .034, .032, coat, .05, rough=.88) # 肩與斜方肌
     if who == 'baru': c.ell([0, 1.03, .06], [.17, .15, .13], coat, .06, rough=.88)
@@ -40,8 +30,9 @@ def body(who, tris):
         a = i / 22 * 6.283 + r.uniform(-.06, .06); y0, y1 = hem + .005, min(.98, hem + r.uniform(.22, .48)); R0 = np.array([np.sin(a) * prof[0][1], np.cos(a) * prof[0][2]]) * w; R1 = np.array([np.sin(a) * .158, np.cos(a) * .118]) * w; c.cap([R0[0], y0, R0[1]], [R1[0], y1, R1[1]], .02, .007, coat, .022, rough=.88)
     for i in range(10): # 軀幹斜褶
         k = 1 if i % 2 else -1; y = 1.06 + i * .024; c.cap([k * .15 * w, y, .05], [k * .05 * w, y + .06, .112 * w], .009, .005, coat, .018, rough=.88)
-    c.ring([0, hem + .012, 0], .2 * w if hem > .7 else .232 * w, .011, trim, .006, sq=(1, .74), rough=.85)
-    c.cap([0, 1.4, -.005], [0, 1.5, .004], .052, .046, s['skin'], .015, rough=.6) # 頸
+    c.ring([0, hem + .012, 0], .2 * w if hem > .55 else .232 * w, .011, trim, .006, sq=(1, .74), rough=.85)
+    if part == 'torso': c.loft([[.86, .15 * w, .115 * w, .118 * w, 0], [.93, .152 * w, .112 * w, .114 * w, 0], [.99, .14 * w, .104 * w, .104 * w, 0]], s['pants'], None, axis=1, k=.006, rough=.9)
+    c.cap([0, 1.37, -.006], [0, 1.435, -.002], .05, .046, s['skin'], .015, rough=.6) # 頸
     c.slab([0, (hem + .95) / 2, .16 * w], [.0045, (.95 - hem) / 2, .06], 0x15120e, .008, .002, cut=True) # 前襟開衩
     c.cap([.012, .98, .122 * w], [-.02, 1.38, .092 * w], .011, .011, trim, .006, rough=.85)
     for i in range(5): c.ell([.034 - i * .006, 1.03 + i * .073, (.128 - max(0, i - 3) * .012) * w], [.0125, .0125, .0075], BRASS, .003, rough=.3)
@@ -82,10 +73,11 @@ def body(who, tris):
         for i in range(5): x = -.13 + i * .03; z = .118 + .01 * np.sin(i); c.slab([x, .955, z], [.0095, .036, .005], LEATHER, .003, .003, rot=(0, 0, .1), rough=.6); c.cap([x, .985, z + .004], [x - .003, 1.03, z + .004], .0045, .003, IRON, .002, rough=.3); c.ring([x - .003, 1.037, z + .004], .007, .0025, IRON, .001, rot=(1.57, 0, 0), rough=.3)
         for i in range(4): c.ring([.165, .9 - i * .008, .0 + i * .012], .062 - i * .005, .0095, 0x7d6a43, .004, rot=(0, 0, 1.45 + i * .06), rough=.95)
         pouch(.09, .1, .5, .9, 0x6a5a34)
-    return c.warp(.0012, 1.3, 9).paint(cloth(12, .085)).paint(edge_wear()).mesh(tris)
+    y = (np.arange(c.n[1]) * c.h + c.lo[1]).reshape(1, -1, 1); c.D = np.maximum(c.D, (.9 - y if part == 'torso' else y - .965)).astype(np.float32) # 腰際重疊幾公分，轉身時不露縫
+    P, N, C, T = c.warp(.0008, 1.3, 9).paint(cloth(12, .055)).paint(edge_wear()).mesh(tris, ao=.9); P[:, 1] -= .93; return P, N, C, T
 def head(who, tris):
-    s = W[who]; sk, hr = s['skin'], s['hair']; c = Clay([-.2, -.12 if who != 'sia' else -.3, -.24], [.2, .4, .2], .0042); r = np.random.default_rng(len(who) + 40); fem = who in ('talia', 'sia'); wide = 1.1 if who == 'baru' else 1.
-    c.cap([0, -.05, -.012], [0, .09, -.006], .042 * wide, .042 * wide, sk, .012, rough=.6); c.ell([0, .185, -.008], [.086 * wide, .1, .098], sk, .03, rough=.58) # 顱
+    s = W[who]; sk, hr = s['skin'], s['hair']; c = Clay([-.2, -.18 if who != 'sia' else -.3, -.24], [.2, .4, .2], .0046); r = np.random.default_rng(len(who) + 40); fem = who in ('talia', 'sia'); wide = 1.1 if who == 'baru' else 1.
+    c.cap([0, -.085, -.014], [0, .09, -.006], .042 * wide, .041 * wide, sk, .012, rough=.6); c.ell([0, .185, -.008], [.086 * wide, .1, .098], sk, .03, rough=.58) # 顱
     c.ell([0, .125, .024], [.066 * wide, .074, .066], sk, .035, rough=.56); c.ell([0, .068, .052], [.03 * wide if fem else .038 * wide, .022, .026], sk, .034, rough=.56) # 臉與下巴
     for k in (-1, 1): c.ell([k * .045 * wide, .118, .056], [.026, .024, .024], sk, .026, rough=.56); c.ell([k * .086 * wide, .148, -.006], [.012, .03, .02], sk, .01, rot=(0, k * .35, 0), rough=.6); c.ell([k * .092 * wide, .15, .0], [.006, .017, .009], sk, .006, cut=True)
     nz = .101 if who != 'baru' else .106; c.horn([[0, .165, .09], [0, .14, nz], [0, .124, nz + .006]], .0055, .0085 if fem else .0115 * wide, sk, .012, n=5, rough=.52); c.cap([-.012, .095, .087], [.012, .095, .087], .0045, .0045, sk, .012, rough=.5)
@@ -139,12 +131,18 @@ def arm(who, seg, tris):
     else:
         for i in range(6): c.ring([0, .045 + i * .012, 0], .034 * w - i * .0008, .0075, LEATHER if who == 'baru' else trim, .003, rot=(.12 * (-1) ** i, 0, 0), rough=.8)
     c.ell([0, .168, .004], [.0165, .042, .034], sk, .014, rough=.58) # 手掌與微彎的手指
-    for i in range(4): z = .031 - i * .0185; l = [.066, .074, .069, .054][i]; b = np.array([-.002, .198, z]); m = b + [-.008, l * .48, 0]; e = m + [-.02, l * .4, -.001]; c.cap(b, m, .0088, .0082, sk, .005, rough=.56); c.cap(m, e, .0082, .0064, sk, .004, rough=.56)
-    c.horn([[-.004, .15, .034], [-.018, .175, .052], [-.022, .206, .05]], .0115, .0075, sk, .008, n=5, rough=.56)
+    if seg == 'g': # 握拳
+        for i in range(4): z = .031 - i * .0185; l = [.95, 1.05, 1., .82][i]; b = np.array([-.002, .196, z]); m = b + [-.014, .036 * l, 0]; e = m + [-.034 * l, -.004, 0]; t = e + [-.002, -.028 * l, 0]; c.cap(b, m, .0092, .0088, sk, .005, rough=.56); c.cap(m, e, .0088, .0082, sk, .003, rough=.56); c.cap(e, t, .0082, .007, sk, .003, rough=.56)
+        c.horn([[-.004, .15, .034], [-.03, .166, .05], [-.055, .19, .042]], .0118, .008, sk, .008, n=5, rough=.56)
+    else:
+        for i in range(4): z = .031 - i * .0185; l = [.066, .074, .069, .054][i]; b = np.array([-.002, .198, z]); m = b + [-.008, l * .48, 0]; e = m + [-.02, l * .4, -.001]; c.cap(b, m, .0088, .0082, sk, .005, rough=.56); c.cap(m, e, .0082, .0064, sk, .004, rough=.56)
+        c.horn([[-.004, .15, .034], [-.018, .175, .052], [-.022, .206, .05]], .0115, .0075, sk, .008, n=5, rough=.56)
     if who == 'baru': c.paint(lambda P, N, C, occ: (C.__setitem__((slice(None), slice(0, 3)), C[:, :3] + (rgb(0x9b4f3c) - C[:, :3]) * (np.clip((noise((96, 96, 96), 1.4, 6)[tuple(((P * 60).astype(int) % 96).T)] - 1) * 2, 0, 1) * (P[:, 1] > .1) * .7)[:, None]), C)[1]) # 舊燙疤
     if who == 'talia': c.paint(lambda P, N, C, occ: (C.__setitem__((slice(None), slice(0, 3)), C[:, :3] + (rgb(0xf2eee2) - C[:, :3]) * (np.clip((P[:, 1] - .05) * 14, 0, 1) * (P[:, 1] < sleeve + .01) * .55)[:, None]), C)[1]) # 袖口的鹽
     return c.paint(cloth(6, .05)).mesh(tris)
 if __name__ == '__main__':
-    j = {}
-    for n in W: j |= {n + '_body': (body, n, 17000), n + '_head': (head, n, 11000), n + '_uarm': (arm, n, 'u', 1300), n + '_farm': (arm, n, 'f', 3000)}
-    bake(sys.argv[1] + '/townsfolk.glb', j, [n + s for n in W for s in ('_body', '_head')])
+    j, only = {}, sys.argv[2:] or list(W)
+    for n in only:
+        s = W[n]; e = dict(s, top=s['coat'], roll=0, tuck=1, bare=n == 'sia', w=s['w'] * .92); e.pop('long')
+        j |= {n + '_torso': (body, n, 'torso', 9000), n + '_skirt': (body, n, 'skirt', 5200), n + '_head': (head, n, 9000), n + '_uarm': (arm, n, 'u', 1100), n + '_farm': (arm, n, 'f', 2200), n + '_fist': (arm, n, 'g', 2200), n + '_thigh': (leg, e, 'thigh', 700), n + '_shin': (leg, e, 'shin', 900), n + '_foot': (leg, e, 'foot', 900)}
+    bake(sys.argv[1] + '/townsfolk.glb', j, [n + k for n in only for k in ('_torso', '_skirt', '_head')])

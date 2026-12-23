@@ -189,7 +189,7 @@ void main() { float age = clamp(vUv.x, 0., 1.), v = vUv.y, n = texture2D(uMarks,
 const FULL = /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 /** 無效值（NaN）與極端亮點先擋下，避免單一壞像素被光暈放大。
  *  後製：四階降採樣光暈、最多三道折射震波、輕度調色與暗角。低畫質不啟用。 */
-export function createPost(renderer, { warm = [1, 1, 1], shade = [1, 1, 1], bloom = .5, contrast = 1.05, saturation = 1 } = {}) {
+export function createPost(renderer, { warm = [1, 1, 1], shade = [1, 1, 1], bloom = .5, contrast = 1.05, saturation = 1, water = false } = {}) {
   const rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, ...o }), main = rt({ samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }), aoA = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), aoB = aoA.clone(), down = [0, 1, 2, 3].map(() => rt({ depthBuffer: false })), up = [0, 1, 2].map(() => rt({ depthBuffer: false }));
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); quad.frustumCulled = false; const cam = new THREE.Camera();
   const mat = (f, u) => new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false }), tx = () => ({ value: null }), px = () => ({ value: new THREE.Vector2() });
@@ -197,11 +197,11 @@ export function createPost(renderer, { warm = [1, 1, 1], shade = [1, 1, 1], bloo
   const um = mat(`uniform sampler2D a, b; uniform vec2 p; varying vec2 vUv; void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) c+=texture2D(a,vUv+vec2(x,y)*p).rgb*(x==0?2.:1.)*(y==0?2.:1.); gl_FragColor=vec4(c/16.*.8+texture2D(b,vUv).rgb,1.); }`, { a: tx(), b: tx(), p: px() });
   // 環境光遮蔽：由深度還原位置與法線，半解析度取樣後做保邊模糊；只在精細與均衡畫質啟用
   const Z = 'uniform sampler2D d; uniform vec2 nf, tanF; varying vec2 vUv; float lin(vec2 u){ float z = texture2D(d, u).r * 2. - 1.; return 2. * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x)); } vec3 pos(vec2 u){ float z = lin(u); return vec3((u * 2. - 1.) * tanF * z, -z); }';
-  const am = mat(`${Z} uniform vec2 p; float ign(vec2 q){ return fract(52.9829189 * fract(dot(q, vec2(.06711056, .00583715)))); }
-    void main(){ vec3 P = pos(vUv); float z = -P.z; if (z > 60.) { gl_FragColor = vec4(1.); return; }
+  const am = mat(`${Z} uniform vec2 p; uniform vec4 wy; float ign(vec2 q){ return fract(52.9829189 * fract(dot(q, vec2(.06711056, .00583715)))); }
+    void main(){ vec3 P = pos(vUv); float z = -P.z; if (z > 60. || (wy.w > 0. && dot(wy, vec4(P, 1.)) < -.03)) { gl_FragColor = vec4(1.); return; } /* 水面以下的東西已經被水色蓋住，不再加遮蔽 */
       vec3 r = pos(vUv + vec2(p.x, 0.)) - P, l = P - pos(vUv - vec2(p.x, 0.)), u = pos(vUv + vec2(0., p.y)) - P, w = P - pos(vUv - vec2(0., p.y)); vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(w.z) ? u : w));
       float R = .85, rad = clamp(R / (z * tanF.y) * .5, .004, .16), a0 = ign(gl_FragCoord.xy) * 6.283, o = 0.; for (int i = 0; i < 11; i++) { float k = (float(i) + .5) / 11., a = a0 + float(i) * 2.39996; vec2 q = vUv + vec2(cos(a) * tanF.y / tanF.x, sin(a)) * rad * sqrt(k); vec3 v = pos(q) - P; float L = length(v) + 1e-4; o += max(0., dot(v / L, N) - .12) * smoothstep(R * 1.7, R * .3, L); }
-      float ao = clamp(1. - o / 11. * 2.7, 0., 1.); gl_FragColor = vec4(mix(ao, 1., smoothstep(32., 58., z))); }`, { d: tx(), nf: px(), tanF: px(), p: px() });
+      float ao = clamp(1. - o / 11. * 2.7, 0., 1.); gl_FragColor = vec4(mix(ao, 1., smoothstep(32., 58., z))); }`, { d: tx(), nf: px(), tanF: px(), p: px(), wy: { value: new THREE.Vector4() } });
   const bm = mat(`${Z} uniform sampler2D a; uniform vec2 dir; void main(){ float z = lin(vUv), s = 0., w = 0.; for (int i = -3; i <= 3; i++) { vec2 q = vUv + dir * float(i); float g = exp(-float(i * i) * .16) * exp(-abs(lin(q) - z) * 3.5 / (1. + z * .06)); s += texture2D(a, q).r * g; w += g; } gl_FragColor = vec4(s / max(w, 1e-4)); }`, { a: tx(), d: tx(), nf: px(), tanF: px(), dir: px() });
   const fm = mat(`uniform sampler2D ao; uniform float aoK; uniform sampler2D a, b; uniform vec4 w[3]; uniform float ws[3]; uniform float asp, bl, con, sat; uniform vec3 warm, shade; varying vec2 vUv; vec3 ok(vec3 c){ return vec3(c.r > 0. ? min(c.r, 64.) : 0., c.g > 0. ? min(c.g, 64.) : 0., c.b > 0. ? min(c.b, 64.) : 0.); }
     void main(){ vec2 uv=vUv, off=vec2(0.); float tint=0.; for(int i=0;i<3;i++){ if(ws[i]<=0.) continue; vec2 d=(vUv-w[i].xy)*vec2(asp,1.); float l=length(d)+1e-5, q=(l-w[i].z)/w[i].w, r=exp(-q*q*3.); off+=d/l*r*ws[i]*vec2(1./asp,1.); tint+=r*ws[i]; }
@@ -212,11 +212,13 @@ export function createPost(renderer, { warm = [1, 1, 1], shade = [1, 1, 1], bloo
   const size = new THREE.Vector2(), q = new THREE.Vector3(), pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam); };
   function fit() { renderer.getDrawingBufferSize(size); if (main.width === size.x && main.height === size.y) return; main.setSize(size.x, size.y); down.forEach((t, i) => t.setSize(Math.max(2, size.x >> (i + 1)), Math.max(2, size.y >> (i + 1)))); up.forEach((t, i) => t.setSize(down[i].width, down[i].height)); for (const t of [aoA, aoB]) t.setSize(Math.max(2, size.x >> 1), Math.max(2, size.y >> 1)); }
   return {
+    /** 主畫面的深度圖：水面拿去算混濁 */
+    get depth() { return main.depthTexture; },
     render(scene, camera, waves = []) {
       fit(); const shadow = renderer.shadowMap.autoUpdate; renderer.setRenderTarget(main); renderer.render(scene, camera); renderer.shadowMap.autoUpdate = false;
       let src = main; down.forEach((t, i) => { dm.uniforms.a.value = src.texture; dm.uniforms.p.value.set(1 / src.width, 1 / src.height); dm.uniforms.first.value = i ? 0 : 1; pass(dm, t); src = t; });
       for (let i = 2; i >= 0; i--) { um.uniforms.a.value = src.texture; um.uniforms.b.value = down[i].texture; um.uniforms.p.value.set(1 / src.width, 1 / src.height); pass(um, up[i]); src = up[i]; }
-      { const pm = camera.projectionMatrix.elements; for (const m of [am, bm]) { m.uniforms.d.value = main.depthTexture; m.uniforms.nf.value.set(camera.near, camera.far); m.uniforms.tanF.value.set(1 / pm[0], 1 / pm[5]); } am.uniforms.p.value.set(1 / main.width, 1 / main.height); pass(am, aoA); bm.uniforms.a.value = aoA.texture; bm.uniforms.dir.value.set(1 / aoA.width, 0); pass(bm, aoB); bm.uniforms.a.value = aoB.texture; bm.uniforms.dir.value.set(0, 1 / aoA.height); pass(bm, aoA); }
+      { const pm = camera.projectionMatrix.elements; for (const m of [am, bm]) { m.uniforms.d.value = main.depthTexture; m.uniforms.nf.value.set(camera.near, camera.far); m.uniforms.tanF.value.set(1 / pm[0], 1 / pm[5]); } am.uniforms.p.value.set(1 / main.width, 1 / main.height); { const e = camera.matrixWorld.elements; am.uniforms.wy.value.set(e[1], e[5], e[9], water ? e[13] : 0); } pass(am, aoA); bm.uniforms.a.value = aoA.texture; bm.uniforms.dir.value.set(1 / aoA.width, 0); pass(bm, aoB); bm.uniforms.a.value = aoB.texture; bm.uniforms.dir.value.set(0, 1 / aoA.height); pass(bm, aoA); }
       const f = fm.uniforms; f.ao.value = aoA.texture; f.a.value = main.texture; f.b.value = src.texture; f.asp.value = camera.aspect; const focal = camera.projectionMatrix.elements[5] * .5;
       for (let i = 0; i < 3; i++) { const o = waves[i]; f.ws.value[i] = 0; if (!o) continue; q.copy(o.p).applyMatrix4(camera.matrixWorldInverse); const z = -q.z; if (z < .5) continue; const k = o.t / o.life, r = o.r * (1 - (1 - k) ** 2.4) * focal / z; q.copy(o.p).project(camera); f.w.value[i].set(q.x * .5 + .5, q.y * .5 + .5, r, Math.max(.012, r * .28)); f.ws.value[i] = o.s * (1 - k) * Math.min(.028, .16 / z); }
       pass(fm, null); renderer.shadowMap.autoUpdate = shadow;

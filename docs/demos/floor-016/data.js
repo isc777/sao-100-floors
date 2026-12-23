@@ -11,7 +11,11 @@ export const SPAWN = { x: 0, z: 108 };
 export const WATCH = { x: 62, z: 14 };
 export const SALT = { x: -138, z: 74, r: 40 };
 
-export const inTown = (x, z) => Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 1;
+/** 競舟路線：東碼頭出發，穿過四座樹根橋，終點在西棧橋。種樹時會讓出這條水道 */
+export const REGATTA = [[46.8, 81.8], [56.6, 69.9], [65.1, 60], [71.6, 48], [77.4, 36], [85.9, 24], [89.8, 10], [90, -4], [89, -18], [83, -29.4], [72, -36.6], [58, -40.7], [46, -46], [32, -47], [18, -41.6], [4, -38.1], [-10, -35.5], [-22, -30.1], [-36, -24.7], [-49.8, -20.8], [-60.5, -13], [-63.8, 0], [-64, 14], [-64, 28], [-64, 42], [-63.9, 56], [-61.9, 70], [-55.6, 82]];
+
+// 安全區：環形主城、往南的共灶長屋與坡道、東碼頭與西棧橋
+export const inTown = (x, z) => Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 1 || (Math.abs(x) < 7.5 && z > 55 && z < 80) || (x > -47.5 && x < 45.5 && Math.abs(z - 97) < 5.6);
 export const inWatch = (x, z) => Math.hypot(x - WATCH.x, z - WATCH.z) < 9;
 export const isSafe = (x, z) => inTown(x, z) || inWatch(x, z);
 
@@ -39,8 +43,8 @@ export const GATES = [
 
 export const NPCS = [
   { id: 'talia', x: 5, z: 88, face: 0, name: { zh: '塔莉亞・汲水', en: 'Talia Veinwell' }, role: { zh: '水務官', en: 'Water officer' } },
-  { id: 'baru', x: 13, z: 103, face: -1.5, short: true, name: { zh: '巴魯・蒸餾師', en: 'Baru Stillmaker' }, role: { zh: '蒸餾匠人', en: 'Distiller' } },
-  { id: 'oren', x: -11, z: 99, face: 1.4, name: { zh: '奧倫・鹽秤', en: 'Oren Saltscale' }, role: { zh: '鹽商', en: 'Salt merchant' } },
+  { id: 'baru', x: 19.8, z: 104.4, face: -1.94, short: true, name: { zh: '巴魯・蒸餾師', en: 'Baru Stillmaker' }, role: { zh: '蒸餾匠人', en: 'Distiller' } },
+  { id: 'oren', x: -10.75, z: 102.2, face: 2.02, name: { zh: '奧倫・鹽秤', en: 'Oren Saltscale' }, role: { zh: '鹽商', en: 'Salt merchant' } },
   { id: 'sia', x: 60, z: 11, face: -.6, name: { zh: '希婭・根讀者', en: 'Sia Rootreader' }, role: { zh: '濕木林嚮導', en: 'Wetwood guide' } },
 ];
 
