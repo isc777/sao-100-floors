@@ -10,6 +10,7 @@ import { groundMaterial, tiled, rockMaterial, strata, foliageMaterial, plainMate
 import { lampLit, bakeGlow, useGlow, glowLevel } from './glow.js';
 import { dice, ART, Leaves, createFlora } from './flora.js';
 import { createKit, mat4, HUE, C8, C12 } from './kit.js';
+import { addQuestProps } from './questprops.js';
 import { createSigns } from './signs.js';
 import { createWater } from './water.js';
 import { createAir } from './air.js';
@@ -59,7 +60,7 @@ export function buildWorld(scene, renderer) {
     cellOf(p[0], p[2]).forEach((L, q) => L.sheet(art, 1, q ? 3 : 7, (s, t) => { const o = at((1 - t) * len), e = (s - .5) * w; return [o[0] + ux * e, o[1], o[2] + uz * e]; }, { flip, color: [k, k * 1.01, k * .9], nor: [-uz * .5, .7, ux * .5], tint: (s, t) => .7 + .34 * (1 - t), free: (s, t) => Math.max(0, (1 - t) * len - hold) * .4 * sway })); };
   const moving = (parts, node, o) => { later.push([parts, node, o]); };
   const ctx = { scene, B, R, kit: null, flora, signs: signs.geo, solids, decks, lamps, steam, flames, roofs, movers, spots, leaf, tree, grow, hang, vine, moving };
-  ctx.kit = createKit(B); const T = buildTown(ctx), { gates, door } = buildRelics(ctx, T), wild = buildWild(ctx, T), kit = ctx.kit, lair = buildRootmaze(ctx);
+  ctx.kit = createKit(B); addQuestProps(B, ctx.kit); const T = buildTown(ctx), { gates, door } = buildRelics(ctx, T), wild = buildWild(ctx, T), kit = ctx.kit, lair = buildRootmaze(ctx);
 
   // 汲水塔的水輪：接在塔腳，跟著水流慢慢轉
   { const w = B.prefab(b => { const A = (k, g, p, o = {}) => b.add(k, g, p, o); for (const x of [-.26, .26]) { A('wood', new THREE.TorusGeometry(1.15, .055, 6, 26).rotateY(Math.PI / 2), [x, 0, 0], { color: 0x8a7252, wrap: 0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; A('wood', C8, [x, 0, 0], { scale: [.035, 2.2, .035], rot: [a, 0, 0], color: HUE.beam }); } } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; A('wood', new THREE.BoxGeometry(.6, .05, .34), [0, Math.cos(a) * 1.12, Math.sin(a) * 1.12], { rot: [a, 0, 0], color: 0x7a6549, wrap: 0 }); } A('iron', C12, [0, 0, 0], { scale: [.09, .9, .09], rot: [0, 0, Math.PI / 2], color: 0x7c857f }); }); scene.add(spots.wheel); const spin = new THREE.Object3D(); spots.wheel.add(spin); moving(w, spin, { max: 120 }); movers.push(dt => { spin.rotation.x += dt * .55; }); }

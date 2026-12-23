@@ -7,8 +7,8 @@ import { overhead } from './terrain.js';
 import { draw, PAL } from './stage.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a);
-/** 鼓點間隔（秒）、最後一段的間隔、完美與不錯的容許誤差，以及各種下槳的推力 */
-export const RACE = { beat: .74, last: .67, perfect: .08, good: .17, push: { perfect: 1.32, good: 1.13, hold: .97, off: .62 }, prize: [150, 90, 50, 20] };
+/** 鼓點間隔（秒）、最後一段的間隔、完美與不錯的容許誤差，各種下槳的推力，以及對手領先（落後）時力道的下限與上限：領先會放慢等人，落後只多出一點力 */
+export const RACE = { beat: .74, last: .67, perfect: .08, good: .17, push: { perfect: 1.32, good: 1.13, hold: .97, off: .62 }, prize: [150, 90, 50, 20], wait: [.8, 1.05] };
 
 // ── 航道 ──
 const LEN = [0]; for (let i = 1; i < REGATTA.length; i++) LEN.push(LEN[i - 1] + Math.hypot(REGATTA[i][0] - REGATTA[i - 1][0], REGATTA[i][1] - REGATTA[i - 1][1]));
@@ -24,7 +24,7 @@ export function progress(x, z, s) { let best = s, d0 = 1e9; for (let q = s - 5; 
 /** 轉彎的程度：前方十二公尺內方向改變多少 */
 const bend = s => Math.abs(wrap(course(s + 12).yaw - course(s + 2).yaw));
 
-const RIVAL = { luka: { zh: '盧卡', en: 'Luka', c: '#7fc0e0', pow: 1.12, bend: 1.02, lane: .4 }, petta: { zh: '佩塔', en: 'Petta', c: '#f0a45a', pow: 1.07, bend: 1.15, lane: -.7 }, dongo: { zh: '東戈', en: 'Dongo', c: '#b9d98c', pow: 1.21, bend: .86, lane: .9 } };
+export const RIVAL = { luka: { zh: '盧卡', en: 'Luka', c: '#7fc0e0', pow: 1.07, bend: 1.02, lane: .4 }, petta: { zh: '佩塔', en: 'Petta', c: '#f0a45a', pow: 1.03, bend: 1.15, lane: -.7 }, dongo: { zh: '東戈', en: 'Dongo', c: '#b9d98c', pow: 1.16, bend: .86, lane: .9 } };
 const time = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 export function createRace(C) {
@@ -46,12 +46,12 @@ export function createRace(C) {
   const off = () => { const m = beat % B; return Math.min(m, B - m); };
   function stroke(kind) { const q = RACE.push[kind] * (kind === 'perfect' ? 1 + Math.min(6, combo) * .022 : 1), st = me.steer, side = Math.abs(st) > .25 ? -Math.sign(st) : me.count >= 3 ? -me.side : me.side; if (!me.stroke(q, side, 1, .68)) return false; last = clock; strokes++; return true; }
   function finish() {
-    phase = 'done'; const left = h => (h.done || clock + (TOTAL - h.s) / Math.max(3.4, h.s / clock)), rank = all.map(h => ({ h, t: left(h) })).sort((a, b) => a.t - b.t), n = rank.findIndex(r => r.h === me), info = record('race', +me.done.toFixed(1), RACE.prize[n], true); C.boards?.();
+    phase = 'done'; const left = h => (h.done || clock + (TOTAL - h.s) / Math.max(3.4, h.s / clock)), rank = all.map(h => ({ h, t: left(h) })).sort((a, b) => a.t - b.t || (a.h === me ? -1 : b.h === me ? 1 : 0)), n = rank.findIndex(r => r.h === me), info = record('race', +me.done.toFixed(1), RACE.prize[n], true); C.boards?.(); C.emit?.('race', { n: n + 1, sec: me.done });
     stage.card({ title: n === 0 ? L('先過旗的是你！', 'First under the flags!') : L(`第 ${n + 1} 名靠岸`, `You finish ${['', 'second', 'third', 'fourth'][n]}`), medal: time(me.done), rows: rank.map((r, i) => [i + 1, r.h === me ? C.playerId() : L(RIVAL[r.h.id].zh, RIVAL[r.h.id].en), time(r.t), r.h === me]), note: `${L(`踩中鼓點 ${perfects}／${strokes} 槳，最長連續 ${bestCombo}`, `On the drum: ${perfects} of ${strokes} strokes, longest run ${bestCombo}`)}　${info.best ? L('個人新紀錄！', 'New personal best! ') : L(`個人紀錄 ${time(info.top)}　`, `Best ${time(info.top)}　`)}${info.prize}`,
       buttons: [[L('再划一趟', 'Race again'), () => stage.cut(reset)], [L('上岸', 'Go ashore'), () => C.quit()]] });
   }
   function pilot(h, dt) { // 對手：看著前方的航道轉向，直線與彎道各有擅長
-    const R = RIVAL[h.id], ahead = course(h.s + 4.2 + h.u * 1.05), lane = R.lane + Math.sin(clock * .23 + h.seed) * .5, tx = ahead.x + ahead.dz * lane, tz = ahead.z - ahead.dx * lane, e = wrap(Math.atan2(tx - h.x, tz - h.z) - h.yaw), b = bend(h.s); h.steer = clamp(e * 2.3, -1, 1); const gap = h.s - me.s, rub = clamp(1 - gap * .007, .86, 1.12);
+    const R = RIVAL[h.id], ahead = course(h.s + 4.2 + h.u * 1.05), lane = R.lane + Math.sin(clock * .23 + h.seed) * .5, tx = ahead.x + ahead.dz * lane, tz = ahead.z - ahead.dx * lane, e = wrap(Math.atan2(tx - h.x, tz - h.z) - h.yaw), b = bend(h.s); h.steer = clamp(e * 2.3, -1, 1); const gap = h.s - me.s, rub = clamp(1 - gap * .009, ...RACE.wait);
     if (h.k >= .97 && (h.lead -= dt) <= 0) { h.lead = rnd(.0, .09); h.stroke(R.pow * (b > .35 ? R.bend : 1) * rub, Math.abs(h.steer) > .3 ? -Math.sign(h.steer) : h.count >= 3 ? -h.side : h.side, 1, .7); }
     if (h.hit > .5) h.stuck = (h.stuck || 0) + .4; else h.stuck = Math.max(0, (h.stuck || 0) - dt * .3); if (h.stuck > 2 && h.u < .8) { const q = course(h.s + 2); h.x += (q.x - h.x) * dt; h.z += (q.z - h.z) * dt; }
   }
@@ -66,7 +66,7 @@ export function createRace(C) {
       if (phase === 'done' && stage.carded) { for (const h of all) { h.steer = 0; h.step(dt, clock + t); h.holdFolk?.(); } me.seatPlayer(P, C.reach, dt); look(dt); return; } t += dt;
       if (phase === 'count') { const n = 3 - Math.floor(t / .85); if (n < shown) { shown = n; if (n > 0) { stage.big(String(n), n === 3 ? L('聽鼓聲', 'Listen to the drum') : '', .7); sound.play('drum'); } else { phase = 'go'; t = 0; stage.big(L('出發！', 'Go!'), '', .9, 'cue'); sound.play('gong'); beat = 0; } } }
       if (phase === 'go' || phase === 'end') {
-        const b0 = Math.floor(beat / B); clock += phase === 'go' ? dt : 0; beat += dt; if (phase === 'go') { if (Math.floor(beat / B) !== b0) { sound.play('drum', .8); if (stage.held && !this.tapped) stroke('hold'); } else if (Math.floor(beat / B + .5) !== Math.floor((beat - dt) / B + .5)) { sound.play('drum2'); } this.tapped = false; }
+        const b0 = Math.floor(beat / B); clock += dt; beat += dt; if (phase === 'go') { if (Math.floor(beat / B) !== b0) { sound.play('drum', .8); if (stage.held && !this.tapped) stroke('hold'); } else if (Math.floor(beat / B + .5) !== Math.floor((beat - dt) / B + .5)) { sound.play('drum2'); } this.tapped = false; }
         if (B === RACE.beat && me.s > TOTAL - 90) { B = RACE.last; beat = 0; stage.big(L('最後衝刺', 'Final stretch'), L('鼓聲變快了', 'The drum picks up'), 1.3); }
         const p = steerKey || (stage.touch ? (stage.held ? (Math.abs(stage.x) > .12 ? -Math.sign(stage.x) : 0) : 0) : Math.abs(stage.x) > .1 ? clamp(-stage.x * 1.5, -1, 1) : 0); me.steer += (p - me.steer) * Math.min(1, dt * 9);
         for (const h of all) { if (h !== me) { if (!h.done) pilot(h, dt); else h.steer = 0; } h.step(dt, clock); }

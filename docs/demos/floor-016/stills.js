@@ -22,7 +22,7 @@ export function createStills(C) {
     const o = new THREE.Object3D(); hand.getWorldPosition(o.position); hand.getWorldQuaternion(o.quaternion); scene.add(o); logs.push({ o, s, t: 0, from: o.position.clone(), to: at(s.x, .22, MOUTH(s.i) + .06), off: world.attach(world.kit.stick, o, { near: 30, max: 60 }) }); sound.play('cast', .4); carry = 0; }
   function swap(s) { const o = new THREE.Object3D(), n = done++; o.position.copy(at(SPOUT(s.i)[0], 0, SPOUT(s.i)[1])); scene.add(o); jars.push({ o, t: 0, from: o.position.clone(), to: at(-2.3 + (n % 8) * .4, 0, 1.02 + (n / 8 | 0) * .34), off: world.attach(world.kit.jarT, o, { near: 30, max: 60 }) }); s.fill = 0; flash[s.i] = 1; sound.play('jar'); sound.play('good'); score(); }
   function finish() {
-    phase = 'done'; const n = FIRE.need.findIndex(q => done >= q), info = record('still', done, FIRE.prize[n]); C.life.cheer(2.4, n === 0, P.pos, 14); sound.play(n < 2 ? 'win2' : 'good');
+    phase = 'done'; const n = FIRE.need.findIndex(q => done >= q), info = record('still', done, FIRE.prize[n]); C.emit?.('still', { jars: done }); C.life.cheer(2.4, n === 0, P.pos, 14); sound.play(n < 2 ? 'win2' : 'good');
     stage.card({ title: [L('一滴都沒浪費', 'Not a drop wasted'), L('火顧得很穩', 'A steady fire'), L('夠鎮上喝到傍晚', 'Enough until dusk'), L('下次別急', 'Slower next time')][n], medal: L(`${done} 罐清水`, `${done} jars of clean water`), rows: [[L('滾進鹹水', 'Boiled over'), L(`${spilt} 次`, `${spilt}`)], [L('個人最佳', 'Personal best'), L(`${info.top} 罐`, `${info.top} jars`)]], note: `${info.best ? L('個人新紀錄！', 'New personal best! ') : ''}${info.prize}`, buttons: [[L('再守一輪', 'Again'), () => stage.cut(reset)], [L('交還爐子', 'Hand it back'), () => C.quit()]] });
   }
   function body(dt) { // 走位與手上的柴

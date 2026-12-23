@@ -10,7 +10,7 @@ function part(parent, geo, mat, p, s, r = [0, 0, 0]) { const m = new THREE.Mesh(
 function put(parent, name, mat, p = [0, 0, 0], s = 1, r = [0, 0, 0]) { return part(parent, G[name], mat, p, [s, s, s], r); }
 function bone(parent, name, mat, len, r = 1) { const m = put(parent, name, mat); m.scale.set(r, 1, r); m.userData.len = len; return m; }
 const share = m => { m.userData.shared = true; return m; };
-const HIDE = [0xffffff, 0xf4e2c4, 0xd2e6d2].map(tint => share(sculptMat({ micro: 'scale', bump: .016, rep: 1.5, wet: .0, tint }))), KING = share(sculptMat({ micro: 'scale', bump: .016, rep: 1.3, wet: .06 })), KLEG = share(sculptMat({ micro: 'scale', bump: .016, rep: 1.3, wet: .06, tint: 0x9db59a })), FROG = [0xffffff, 0xf6e0a8, 0xbfe0c8].map(tint => share(sculptMat({ bump: .006, rep: 3, wet: .12, tint }))), GEAR = share(sculptMat({ bump: .006, rep: 2.2, metal: .5 })), GOLD = share(sculptMat({ bump: .005, rep: 3, metal: .6 })), CLOTH = share(sculptMat({ bump: .004, rep: 5, side: THREE.DoubleSide })), IRON = share(std(0x6d5a4a, { metalness: .5, roughness: .5 }));
+const HIDE = [0xffffff, 0xf4e2c4, 0xd2e6d2, 0xc07a4a, 0xb9c4b4].map(tint => share(sculptMat({ micro: 'scale', bump: .016, rep: 1.5, wet: .0, tint }))), KING = share(sculptMat({ micro: 'scale', bump: .016, rep: 1.3, wet: .06 })), KLEG = share(sculptMat({ micro: 'scale', bump: .016, rep: 1.3, wet: .06, tint: 0x9db59a })), FROG = [0xffffff, 0xf6e0a8, 0xbfe0c8].map(tint => share(sculptMat({ bump: .006, rep: 3, wet: .12, tint }))), GEAR = share(sculptMat({ bump: .006, rep: 2.2, metal: .5 })), GOLD = share(sculptMat({ bump: .005, rep: 3, metal: .6 })), CLOTH = share(sculptMat({ bump: .004, rep: 5, side: THREE.DoubleSide })), IRON = share(std(0x6d5a4a, { metalness: .5, roughness: .5 }));
 const GULLET = share(std(0x6a2f2b, { roughness: .4 }));
 const LINK = new THREE.TorusGeometry(.062, .019, 7, 14).scale(1, 1.45, 1); LINK.userData.shared = true;
 
@@ -24,8 +24,9 @@ function crocHead(mat, kind) {
 }
 
 /** 四足鱷魚。king=true 是守層 Boss */
-function quadruped({ king = false } = {}) {
-  const g = new THREE.Group(), N = 30, kind = king ? 'king' : 'croc', pick = Math.random() * 3 | 0, mat = king ? KING : HIDE[pick], leg = king ? KLEG : HIDE[pick], { mesh, P, S: spine } = spineMesh(G[kind + '_body'], { micro: 'scale', bump: .016, rep: king ? 1.3 : 1.5, wet: king ? .06 : 0, tint: mat.color }); g.add(mesh);
+/** look：指定皮色（0–4）。0–2 為野生鱷魚，3 赤土、4 灰白留給有名字的 */
+function quadruped({ king = false, look } = {}) {
+  const g = new THREE.Group(), N = 30, kind = king ? 'king' : 'croc', pick = look ?? Math.random() * 3 | 0, mat = king ? KING : HIDE[pick], leg = king ? KLEG : HIDE[pick], { mesh, P, S: spine } = spineMesh(G[kind + '_body'], { micro: 'scale', bump: .016, rep: king ? 1.3 : 1.5, wet: king ? .06 : 0, tint: mat.color }); g.add(mesh);
   const head = crocHead(mat, kind); g.add(head.group);
   const legs = []; for (const k of [-1, 1]) for (const f of [1, 0]) { const r = (king ? 1.12 : 1) * (f ? .92 : 1.08), m = [bone(g, 'leg_a', leg, .52, r), bone(g, 'leg_b', leg, .42, r)], foot = put(g, 'claw_foot', leg, [0, 0, 0], king ? 1.15 : 1); legs.push({ k, f, m, foot }); }
   let chain = null, hang = null; if (king) { // 半截鐵鍊：繞頸一圈，斷端垂下
@@ -50,7 +51,7 @@ function quadruped({ king = false } = {}) {
         l.foot.position.copy(foot); l.foot.rotation.set(up * 1.6 + (swim ? .9 : 0), l.k * .35, roll * Math.PI * 2); foot.y += .13; limb(l.m[0], hip, kn); limb(l.m[1], kn, foot); }
     } };
 }
-export const createCroc = () => quadruped();
+export const createCroc = look => quadruped({ look });
 export const createQilike = () => quadruped({ king: true });
 
 /** 鱷魚侍衛：直立、鐵胸甲、長戟與木盾 */

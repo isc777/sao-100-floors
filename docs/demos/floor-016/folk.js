@@ -23,7 +23,7 @@ function reference(b, I) {
     o[k] = { s, l1: u.length(), l2: f.length(), t1: t.length(), t2: c.length(), u: inv(u, n), f: inv(f, n), h: inv(hd, side), t: inv(t, m), c: inv(c, m), side, hd, id: Object.fromEntries(['Clavicle', 'Arm', 'Forearm', 'Twist', 'Hand', 'Fingers', 'Tips', 'Thumb', 'Thigh', 'Calf', 'Foot', 'Toe', 'Front1', 'Front2', 'Front3', 'Side1', 'Side2', 'Side3', 'Back1', 'Back2', 'Back3'].map(q => [q, I[q + s]])) };
   } return o;
 }
-/** 一位居民。base：stand walk sit；arms 見 ARMS；o：{ seat 座面高, top 桌面高, … }；scale 為身高比例；cape 為披斗篷的人，手肘往外開而不往後頂 */
+/** 一位居民。base：stand walk run sit；arms 見 ARMS；o：{ seat 座面高, top 桌面高, … }；scale 為身高比例；cape 為披斗篷的人，手肘往外開而不往後頂 */
 export function createPerson({ cast, id, scale = 1, seed = 1, cape = false }) {
   const g = new THREE.Group(), body = cast.add(id, g), I = cast.bones, J = body.rest, F = reference(body, I), headNode = new THREE.Object3D(), wide = body.w - 1; g.scale.setScalar(scale); g.add(headNode);
   const arms = [-1, 1].map(k => ({ k, r: F[k], hold: g.add(new THREE.Object3D()).children.at(-1), h: v3(k * .2, .9, .06), z: v3(0, 0, 1), c: 0 })), legs = [-1, 1].map(k => ({ k, r: F[k], p: v3(k * .1, .08, 0), pitch: 0, yaw: k * .14, q: qt(), hip: v3(), knee: v3(), th: 0, qc: qt() }));
@@ -35,7 +35,7 @@ export function createPerson({ cast, id, scale = 1, seed = 1, cape = false }) {
     snap(t) { p.update(t, 0, true); }, remove() { body.remove(); g.removeFromParent(); },
     update(time, dt, now = false) {
       const T = time + p.seed, k = now ? 1 : 1 - Math.exp(-dt * p.rate), b = A.b, c = p.time += dt; b[0] = b[2] = b[3] = b[4] = b[5] = 0; b[1] = STAND; A.hd[0] = Math.sin(T * 1.6) * .008; A.hd[1] = Math.sin(T * .31) * .22 + Math.sin(T * .83) * .07; A.hd[2] = Math.sin(T * .5) * .03; A.grip[1] = A.grip[-1] = 0;
-      BASE[p.base](p, A, T, dt); ARMS[p.arms](p, A, T, c, now ? b[1] : B[1]); gait += ((p.base === 'walk' ? 1 : 0) - gait) * k; sat += ((p.base === 'sit' ? 1 : 0) - sat) * k;
+      BASE[p.base](p, A, T, dt); ARMS[p.arms](p, A, T, c, now ? b[1] : B[1]); gait += ((GOES[p.base] || 0) - gait) * k; sat += ((p.base === 'sit' ? 1 : 0) - sat) * k;
       if (p.talk && !p.o.keep) { const q = Math.sin(T * 2.3) * .05; A.h[-1].lerp(z.set(-.2 - q * .5, B[1] + .19 + q, .3 + q * .4), .8); A.z[-1].lerp(z.set(.3, .9, .3), .8); A.hd[0] += Math.sin(T * 3.1) * .04; A.hd[2] += Math.sin(T * 1.7) * .03; }
       if (p.look) { g.updateMatrixWorld(); h.copy(p.look).applyMatrix4(m4.copy(g.matrixWorld).invert()); const yaw = Math.atan2(h.x - B[0], h.z - B[2]) - B[4], y = clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -1.15, 1.15); if (Math.abs(yaw) < 2.4) { A.hd[1] = y; A.hd[0] += clamp(-Math.atan2(h.y - (B[1] + .66), Math.hypot(h.x, h.z)), -.5, .55); } }
       for (let i = 0; i < 6; i++) B[i] += (b[i] - B[i]) * k; for (let i = 0; i < 3; i++) HD[i] += (A.hd[i] - HD[i]) * (now ? 1 : 1 - Math.exp(-dt * 6));
@@ -47,14 +47,14 @@ export function createPerson({ cast, id, scale = 1, seed = 1, cape = false }) {
         const { r } = a, i = r.id, K = a.k; a.h.lerp(A.h[K], k); a.z.lerp(A.z[K], k); h.copy(a.h); if (wide > 0) { h.x += K * wide * .1; if (h.y < pC.y + .1) h.z += wide * .3 * smooth(h.z, 0, .12); }
         // 鎖骨：手舉高時聳起，往前伸時跟著送出去
         at(s, pC, qC, I.Chest, i.Arm); d.subVectors(h, s); const far = d.length(); d.applyQuaternion(q1.copy(qC).invert()).divideScalar(far || 1); const up = smooth(d.y, -.2, 1) * .46, out = smooth(far, .34, .52) * Math.max(0, d.z) * .24; at(t, pC, qC, I.Chest, i.Clavicle); t.y += br * .002; q2.copy(qC).multiply(turn(q1, 0, -K * out, K * up)); body.put(i.Clavicle, q2, t); at(s, t, q2, i.Clavicle, i.Arm);
-        pole.set(K * (p.o.out ?? (cape ? .95 : .5)), -.6, cape ? -.3 : -.72); if (cape && p.base === 'walk') h.z = Math.max(h.z, -.02); elbow(e, s, h, r.l1, r.l2, pole); hinge(n, s, h, pole); d.subVectors(e, s); body.put(i.Arm, frame(q1, d, n).multiply(r.u), s); d.subVectors(h, e).normalize(); frame(q1, d, n).multiply(r.f); body.put(i.Forearm, q1, e);
+        pole.set(K * (p.o.out ?? (cape ? .95 : .5)), -.6, cape ? -.3 : -.72); if (cape && GOES[p.base]) h.z = Math.max(h.z, -.02); elbow(e, s, h, r.l1, r.l2, pole); hinge(n, s, h, pole); d.subVectors(e, s); body.put(i.Arm, frame(q1, d, n).multiply(r.u), s); d.subVectors(h, e).normalize(); frame(q1, d, n).multiply(r.f); body.put(i.Forearm, q1, e);
         // 前臂的扭轉一半在中段、一半在手腕，袖口才不會絞成一團
         t.copy(r.side).applyQuaternion(q1).addScaledVector(d, -t.dot(d)); t.addScaledVector(d, -t.dot(d)).normalize(); z.copy(a.z).addScaledVector(d, -a.z.dot(d)).normalize(); const roll = Math.atan2(c0.crossVectors(t, z).dot(d), t.dot(z)); q2.setFromAxisAngle(d, roll * .5).multiply(q1); at(t, e, q1, i.Forearm, i.Twist); body.put(i.Twist, q2, t); frame(q3, d, z); a.hold.quaternion.copy(q3).multiply(TURN[K]); c0.set(K * .036, .086, 0).applyQuaternion(q3); a.hold.position.copy(h).add(c0); q3.multiply(r.h); body.put(i.Hand, q3, h);
         // 握拳：四指分兩節捲起，拇指扣過來
         const fist = A.grip[K] || a.hold.children.length ? 1 : .06; a.c += (fist - a.c) * k; at(t, h, q3, i.Hand, i.Fingers); q1.copy(q3).multiply(q2.setFromAxisAngle(r.side, -K * a.c * 1.2)); body.put(i.Fingers, q1, t); at(e, t, q1, i.Fingers, i.Tips); body.put(i.Tips, q1.multiply(q2.setFromAxisAngle(r.side, -K * a.c * 1.35)), e); at(t, h, q3, i.Hand, i.Thumb); body.put(i.Thumb, q1.copy(q3).multiply(q2.setFromAxisAngle(r.hd, K * a.c * .55)), t);
       }
       for (const l of legs) {
-        const { r } = l, i = r.id, f = A.f[l.k], q = p.base === 'walk' ? Math.max(k, gait) : k; l.p.x += (f[0] - l.p.x) * q; l.p.y += (f[1] - l.p.y) * q; l.p.z += (f[2] - l.p.z) * q; l.pitch += (f[3] - l.pitch) * q; l.yaw += (f[4] - l.yaw) * q;
+        const { r } = l, i = r.id, f = A.f[l.k], q = GOES[p.base] ? Math.max(k, gait) : k; l.p.x += (f[0] - l.p.x) * q; l.p.y += (f[1] - l.p.y) * q; l.p.z += (f[2] - l.p.z) * q; l.pitch += (f[3] - l.pitch) * q; l.yaw += (f[4] - l.yaw) * q;
         at(l.hip, pP, qP, I.Pelvis, i.Thigh); h.copy(l.p); h.y += .015; h.x += l.k * wide * .07; pole.set(l.k * .16 + Math.sin(l.yaw) * .6, .1, 1); elbow(l.knee, l.hip, h, r.t1, r.t2, pole); hinge(n, l.hip, h, pole); d.subVectors(l.knee, l.hip); l.th = Math.atan2(d.z, -d.y); body.put(i.Thigh, frame(l.q, d, n).multiply(r.t), l.hip); d.subVectors(h, l.knee); body.put(i.Calf, frame(l.qc, d, n).multiply(r.c), l.knee);
         turn(q1, l.pitch, l.yaw, 0).multiply(q2.setFromAxisAngle(ey.set(0, 1, 0), -l.k * .15)); body.put(i.Foot, q1, h); at(t, h, q1, i.Foot, i.Toe); body.put(i.Toe, turn(q1, l.pitch > 0 ? l.pitch * .1 : l.pitch, l.yaw, 0).multiply(q2), t);
       }
@@ -72,6 +72,7 @@ const TURN = { 1: qt().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(1,
 const set = (a, x, y, z) => a.set(x, y, z), foot = (A, k, x, y, z, pitch = 0, yaw = k * .14) => { const f = A.f[k]; f[0] = x; f[1] = y; f[2] = z; f[3] = pitch; f[4] = yaw; };
 /** 腳掌抬起 a（正為抬腳跟、負為抬腳尖）時，腳踝相對於平踩位置的前後與高低 */
 const sole = a => { const c = Math.cos(a), s = Math.sin(a); return a > 0 ? [.13 - .13 * c + .095 * s, .13 * s + .095 * c - .095] : [-.05 + .05 * c + .095 * s, .095 * c - .05 * s - .095]; };
+const GOES = { walk: 1, run: 1 };
 const BASE = {
   stand(p, A, T) { const q = Math.sin(T * .46); A.b[0] = q * .022; A.b[1] = STAND - .006 * Math.abs(q); A.b[4] = q * .05; A.b[5] = q * .014; for (const k of [-1, 1]) foot(A, k, k * .1, .08, k * .022); p.speed = 0; },
   /** 腳踩地的六成時間以身體速度往後走，所以不會滑步：腳跟先著地，離地時以前掌為支點抬起腳跟。p.speed 為公尺／秒 */
@@ -84,10 +85,20 @@ const BASE = {
       foot(A, k, k * .078, .08 + y, z, a, k * .1);
     }
     const a = p.phase * TAU; A.b[1] = STAND - .022 - v * .018 - Math.cos(a * 2) * (.01 + v * .012); A.b[0] = Math.sin(a + .3) * .014; A.b[3] = .03 + v * .012; A.b[4] = Math.cos(a) * .07; A.b[5] = Math.sin(a) * .02; A.hd[1] *= .5; },
+  /** 跑：踩地只佔三成半，中間兩腳都離地；離地後腳跟往後甩再帶到前面，身體前傾 */
+  run(p, A, T, dt) {
+    const v = Math.max(1.6, p.speed), L = 1.2 + v * .34, on = .35, reach = L * on * .5, hit = -.06, off = .8; p.phase += v * dt / L;
+    for (const k of [-1, 1]) {
+      const u = (p.phase + (k > 0 ? 0 : .5)) % 1; let y, z, a;
+      if (u < on) { const s = u / on; a = s < .2 ? hit * (1 - s / .2) : off * smooth(s, .45, 1); [z, y] = sole(a); z += lerp(reach, -reach, s); }
+      else { const s = (u - on) / (1 - on), m = -reach * 2 * (1 - on) / on, [za, ya] = sole(off), [zb, yb] = sole(hit), s2 = s * s, s3 = s2 * s; z = (2 * s3 - 3 * s2 + 1) * (za - reach) + (s3 - 2 * s2 + s) * m + (3 * s2 - 2 * s3) * (zb + reach) + (s3 - s2) * m * .5; y = lerp(ya, yb, s) + Math.sin(s ** .8 * Math.PI) * (.17 + v * .035); a = lerp(off, hit, s2 * (3 - 2 * s)) + Math.sin(s ** .7 * Math.PI) * .55; }
+      foot(A, k, k * .07, .08 + y, z + .05, a, k * .06);
+    }
+    const a = p.phase * TAU; A.b[1] = STAND - .07 - Math.cos((a - 1.1) * 2) * .06; A.b[0] = Math.sin(a + .3) * .012; A.b[3] = .1 + v * .022; A.b[4] = Math.cos(a) * .14; A.b[5] = Math.sin(a) * .02; A.hd[0] -= .1; A.hd[1] *= .3; },
   sit(p, A, T) { const h = p.o.seat ?? .46, q = Math.sin(T * .4), f = p.o.feet ?? .08; A.b[1] = h + .115; A.b[2] = 0; A.b[3] = (p.o.lean ?? .04) + q * .012; A.b[4] = q * .05; A.b[5] = q * .012; for (const k of [-1, 1]) foot(A, k, k * (p.o.spread ?? .13), f, (p.o.reach ?? .37) + (k > 0 ? .03 : -.02), 0, k * .2); p.speed = 0; },
 };
 const ARMS = {
-  relax(p, A, T, c, y) { const w = p.base === 'walk', a = p.phase * TAU; for (const k of [-1, 1]) if (p.base === 'sit') { set(A.h[k], k * .15, y + .1, .27); set(A.z[k], -k * .8, .3, .5); } else { const s = w ? Math.cos(a) * -k * (.1 + p.speed * .07) : 0; set(A.h[k], k * (.215 - Math.abs(s) * .1), y - .035 + Math.abs(s) * .2, .05 + s); set(A.z[k], -k * .15, .1, 1); } },
+  relax(p, A, T, c, y) { const w = p.base === 'walk', a = p.phase * TAU; for (const k of [-1, 1]) if (p.base === 'run') { const s = Math.cos(a) * -k; set(A.h[k], k * (.25 - Math.max(0, s) * .13), y + .17 + Math.max(0, s) * .16, .1 + s * .36); set(A.z[k], -k * .35, .6, .7); } else if (p.base === 'sit') { set(A.h[k], k * .15, y + .1, .27); set(A.z[k], -k * .8, .3, .5); } else { const s = w ? Math.cos(a) * -k * (.1 + p.speed * .07) : 0; set(A.h[k], k * (.215 - Math.abs(s) * .1), y - .035 + Math.abs(s) * .2, .05 + s); set(A.z[k], -k * .15, .1, 1); } },
   belt(p, A, T, c, y) { set(A.h[1], .2, y + .07, .12); set(A.z[1], -.5, .5, .6); set(A.h[-1], -.2, y + .07, .12); set(A.z[-1], .5, .5, .6); },
   hip(p, A, T, c, y) { ARMS.relax(p, A, T, c, y); set(A.h[1], .19, y + .06, .03); set(A.z[1], -.3, .2, -1); },
   cross(p, A, T, c, y) { set(A.h[1], -.075, y + .225, .2); set(A.z[1], .1, 1, .2); set(A.h[-1], .085, y + .175, .225); set(A.z[-1], -.1, 1, .2); },
