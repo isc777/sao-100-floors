@@ -33,7 +33,7 @@ export function createGrass(scene, land, { size = 38, count = { high: 13000, med
     q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <color_fragment>', 'diffuseColor.rgb = vG;')
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
-  const mesh = new THREE.Mesh(g, lampLit(m)); mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
+  const mesh = new THREE.Mesh(g, lampLit(m, 'leaf')); mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
   return { mesh, setQuality(q) { g.instanceCount = count[q]; }, update(t, cam, player, wind) { U.uT.value = t; U.uWind.value = wind; U.uC.value.set(cam.x, cam.z); if (player) U.uP.value.copy(player); } };
 }
 

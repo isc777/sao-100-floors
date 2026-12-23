@@ -63,7 +63,7 @@ export function buildWorld(scene, renderer) {
   { const w = B.prefab(b => { const A = (k, g, p, o = {}) => b.add(k, g, p, o); for (const x of [-.26, .26]) { A('wood', new THREE.TorusGeometry(1.15, .055, 6, 26).rotateY(Math.PI / 2), [x, 0, 0], { color: 0x8a7252, wrap: 0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; A('wood', C8, [x, 0, 0], { scale: [.035, 2.2, .035], rot: [a, 0, 0], color: HUE.beam }); } } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; A('wood', new THREE.BoxGeometry(.6, .05, .34), [0, Math.cos(a) * 1.12, Math.sin(a) * 1.12], { rot: [a, 0, 0], color: 0x7a6549, wrap: 0 }); } A('iron', C12, [0, 0, 0], { scale: [.09, .9, .09], rot: [0, 0, Math.PI / 2], color: 0x7c857f }); }); scene.add(spots.wheel); const spin = new THREE.Object3D(); spots.wheel.add(spin); moving(w, spin, { max: 120 }); movers.push(dt => { spin.rotation.x += dt * .55; }); }
 
   for (const [L, l] of fringe.values()) { const hi = L.geometry(); leaf({ hi, lo: l.geometry(), far: empty(hi), shade: null, near: 24, max: 100 }); }
-  for (const m of [...Object.values(mats), leafM]) lampLit(m);
+  for (const m of Object.values(mats)) lampLit(m); lampLit(leafM, 'leaf');
   const out = B.flush(scene, mats, { max: { sign: 80, window: 150, spore: 44 }, receive: { ember: false, lamp: false, far: false }, order: { ground: 2, far: 3 } }); // 地面後畫，被房子與樹遮住的部分就不必算
   const F = new Batch(leafM, leaves.flatMap(l => [l.hi, l.lo, l.far, l.shade].filter(Boolean)), leaves.length + 64); F.name = 'leaf'; leafM.shadowSide = THREE.DoubleSide; for (const l of leaves) F.put(l); scene.add(F); mats.leaf = leafM;
   /** 把零件組掛到節點上：之後節點怎麼動，零件就怎麼動。回傳卸下用的函式 */

@@ -9,15 +9,19 @@ const u = { uGT: U(blank), uGR: U(new THREE.Vector4(0, 0, 1, 1)), uGC: U(new THR
 const MAIN = `#include <lights_fragment_end>
   if (uGC.r > .001) { vec3 gW = inverseTransformDirection(geometryNormal, viewMatrix), gP = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; vec4 gq = texture2D(uGT, (gP.xz + gW.xz * .55 - uGR.xy) * uGR.zw);
     if (gq.r > .006) { vec3 gD = vec3((gq.g - .502) * ${(REACH * 2).toFixed(1)}, gq.a * 14. - 2. - gP.y, (gq.b - .502) * ${(REACH * 2).toFixed(1)}); float dh = dot(gD.xz, gD.xz), d2 = dh + gD.y * gD.y; gD *= inversesqrt(d2 + 1e-4); float gn = dot(gW, gD);
-      vec3 gI = uGC * (gq.r * gq.r * ${PEAK.toFixed(1)} * min((dh + ${LOW.toFixed(1)}) / (d2 + .35), 4.)); reflectedLight.directDiffuse += gI * clamp(gn * .85 + .15, 0., 1.) * BRDF_Lambert(material.diffuseColor);
+      vec3 gI = uGC * (gq.r * gq.r * ${PEAK.toFixed(1)} * min((dh + ${LOW.toFixed(1)}) / (d2 + .35), 4.)); vec3 gL = gI * clamp(gn * .85 + .15, 0., 1.) * BRDF_Lambert(material.diffuseColor); reflectedLight.directDiffuse += gL / (1. + .8 * max(0., dot(gL, vec3(.3, .59, .11)) - .3)); // 淺色的東西緊貼著燈也不會過曝
       if (gn > 0.) reflectedLight.directSpecular += gI * gn * BRDF_GGX((viewMatrix * vec4(gD, 0.)).xyz, geometryViewDir, geometryNormal, material); } }`;
 
-/** 讓一種標準材質吃得到夜燈圖。會保留它原本的 onBeforeCompile。fill 只給人物：入夜後從鏡頭方向補一點冷光，背光時仍看得清楚；深色衣服多補，淺色皮膚少補，臉才不會過亮 */
-const FILL = `if (uGC.r > .001) reflectedLight.directDiffuse += vec3(.8, .88, 1.) * uGC.r * 3. / (1. + dot(vViewPosition, vViewPosition) * .012) * (.25 + .75 * max(0., dot(geometryNormal, geometryViewDir))) * (1. - .8 * dot(material.diffuseColor, vec3(.3, .59, .11))) * BRDF_Lambert(material.diffuseColor);`;
+/** 讓一種標準材質吃得到夜燈圖。會保留它原本的 onBeforeCompile。fill 為 true 只給人物：入夜後從鏡頭方向補一點冷光，背光時仍看得清楚；深色衣服多補，淺色皮膚少補。最後把亮部壓下來：白衣與臉靠近燈火時不會糊成一片白 */
+const FILL = `if (uGC.r > .001) reflectedLight.directDiffuse += vec3(.8, .88, 1.) * uGC.r * 3. / (1. + dot(vViewPosition, vViewPosition) * .012) * (.25 + .75 * max(0., dot(geometryNormal, geometryViewDir))) * (1. - .8 * dot(material.diffuseColor, vec3(.3, .59, .11))) * BRDF_Lambert(material.diffuseColor);
+  { float gl = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .59, .11)), gs = 1. / (1. + min(uGC.r, 1.) * 1.3 * max(0., gl - .2)); reflectedLight.directDiffuse *= gs; reflectedLight.indirectDiffuse *= gs; }`;
+/** 枝葉與草：入夜後天光變暗、偏冷，靠近燈火的那一側才暖起來 */
+const DUSK = `#include <lights_fragment_end>
+  { vec3 gN = mix(vec3(1.), vec3(.4, .5, .66), min(uGC.r, 1.)); reflectedLight.indirectDiffuse *= gN; reflectedLight.directDiffuse *= gN; }`;
 export function lampLit(m, fill = false) {
   if (m.userData.lampLit || !m.isMeshStandardMaterial) return m; m.userData.lampLit = true; const was = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey : null, k0 = was.toString();
-  m.onBeforeCompile = function (s, r) { was.call(this, s, r); Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGT; uniform vec4 uGR; uniform vec3 uGC;').replace('#include <lights_fragment_end>', MAIN + (fill ? FILL : '')); };
-  m.customProgramCacheKey = function () { return (own ? own.call(this) : k0) + (fill ? '|glowf' : '|glow'); }; m.needsUpdate = true; return m;
+  m.onBeforeCompile = function (s, r) { was.call(this, s, r); Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGT; uniform vec4 uGR; uniform vec3 uGC;').replace('#include <lights_fragment_end>', fill === 'leaf' ? MAIN.replace('#include <lights_fragment_end>', DUSK) : MAIN + (fill ? FILL : '')); };
+  m.customProgramCacheKey = function () { return (own ? own.call(this) : k0) + (fill === 'leaf' ? '|glowl' : fill ? '|glowf' : '|glow'); }; m.needsUpdate = true; return m;
 }
 
 /** 烘圖。lamps 為 [x, y, z, 種類, 強度]；walls 為擋光的方塊 {x, z, hx, hz, ry} */

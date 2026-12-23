@@ -498,7 +498,7 @@ function hudFrame(dt) {
 }
 const FOG = new THREE.Color(0x9fb79c); let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000 || 0, dt = Math.min(.05, raw); last = now; if (running && !paused) watchSpeed(raw);
+  requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(.05, raw); last = now; /* 第一格的時間戳可能早於開場記下的時間 */ if (running && !paused) watchSpeed(raw);
   if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); boats?.update(dt, T); npcs.forEach(n => n.pose(T, 0)); life?.update(T, dt, camera.position); }
   if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); scene.environmentIntensity = 1.5 + night * .8; hemi.intensity *= 1.75; const low = 1 - THREE.MathUtils.smoothstep((sun.position.y - P.pos.y) / 120, .12, .55), dim = Math.max(night, low * .8); moon.intensity = dim * 4.2; hemi.intensity += dim * .8; hemi.intensity += night * 1.25; scene.environmentIntensity += night * .7; const g = world.gloom.v; sun.intensity *= 1.15 - g * .85; hemi.intensity *= 1 - g * .3; if (flatEnv && scene.environment === flatEnv) scene.environmentIntensity = 1.35 * (1 - night) ** 1.5 + .2; scene.environmentIntensity *= 1 - g * .35; }
   sun.target.position.copy(P.pos); sun.target.updateMatrixWorld();
