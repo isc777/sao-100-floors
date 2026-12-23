@@ -67,7 +67,7 @@ export const LINES = {
     { zh: '輕一點走。根在水底下都連著，踩重了，整片沼澤都知道你來了。', en: 'Walk softly. The roots are joined under the water. A heavy step tells the whole marsh.' },
     { zh: '牠們聽琦利克的，鱷魚王。舊水閘關著，水出不去，牠的地盤才會越來越大。把西、東、北三座閘都轉開。這些止血膏帶著，被咬到會一直流血。', en: 'They answer to Qilike, the Crocodile King. With the old sluices shut, his water only grows. Open the west, east and north ones. Take this salve: his bite keeps bleeding.' },
     { zh: '止血膏又用完了？拿去。樹葉還夠，人不夠。', en: 'Out of salve again? Here. We have plenty of leaves, and too few people.' },
-    { zh: '鐵閘後面我只走到拱根營地就折回來了。王睡的那一潭有樣子可認：有沒有花、有沒有鐵、有沒有光。隊長身上的符都寫著。止血膏拿去。', en: 'I turned back at the arch-root camp. You can tell his pool by its looks: flowers or none, iron or none, glow or none. The captains carry it written on their tokens. Take some salve.' },
+    { zh: '鐵閘後面我只走到拱根營地就折回來了。王睡的那一潭有樣子可認：有沒有花、有沒有鐵、有沒有光。隊長身上的符都寫著。止血膏拿去。', en: 'I turned back at the Arch-root Camp. You can tell his pool by its looks: flowers or none, iron or none, glow or none. The captains carry it written on their tokens. Take some salve.' },
     { zh: '根底下安靜了，不再傳同一個名字。止血膏拿去，路上還有鱷魚。', en: 'It is quiet down there. The roots no longer pass one name along. Take some salve. There are still crocodiles.' },
   ],
   baru: [{ zh: '清水是算出來的。這裡到處是水，能喝的一滴都沒有，全摻了地底的鹽。所以蒸餾棚一刻不能停。', en: 'Clean water is arithmetic. It is everywhere here and none of it is fit to drink, so the stills never stop.' }],

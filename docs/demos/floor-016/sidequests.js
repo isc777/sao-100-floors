@@ -49,11 +49,11 @@ const quests = [
           { zh: '撿兩根漂上岸的硬根', en: 'Gather two washed-up hardroots', verb: T('拖出硬根', 'Pull the hardroot free'), sec: 2, do: 'KneelInspect', snd: 'creak', at: [{ x: -26.5, z: 47.5, prop: 'hardroot', ry: .7 }, { x: -18.4, z: 27.4, prop: 'hardroot', ry: 2.1 }] },
           { to: 'baru', zh: '請巴魯加裝濾芯和集露布', en: 'Bring it all to Baru', ask: T('鹽殼和硬根都在這裡', 'Salt crust and hardroot, all here'), verb: T('扶著架子，讓巴魯敲', 'Hold the frame'), flag: 'flag_f016_distillery_expanded', lines: [T('濾芯卡得上。架子要一口氣敲緊，你扶，我喊你就壓。', 'The filters fit. The frame has to go tight in one go. You hold, and press when I call.')], riddle: { type: 'bar', rounds: 3, speed: .46, zone: .13, title: T('壓緊集露架', 'Set the Dew Frame'), lead: T('指針進到亮處時按下去，三次就穩了。', 'Press when the pointer reaches the bright band. Three good ones and it holds.'), win: T('架子穩了。集露布一張開就開始滴水。', 'The frame holds. The cloth starts dripping the moment it opens.') } }] } },
       { id: 'share', to: 'talia', as: 'b2', zh: '決定最後一桶清水給誰', en: 'Decide who gets the last barrel', ask: T('水回來了', 'The water is back'), lines: [T('多出來一桶。今天的份都配完了，這一桶沒有名字。', 'One barrel over. Today\'s shares are all drawn, and this one has no name on it.'), T('你找回來的水，你說給誰。', 'You found it. You say where it goes.')], pick: {
-        front: { ...T('給要進迷根林的人', 'To those entering the Rootmaze'), flag: 'flag_f016_water_ration_reformed', lines: [T('那就送到根口營地。進去的人，出來要有水喝。', 'Then it goes to the Rootmouth Camp. Whoever goes in should have water when they come out.')] },
+        front: { ...T('給要進迷根林的人', 'To those entering the Rootmaze'), flag: 'flag_f016_water_ration_reformed', lines: [T('那就送到拱根營地。進去的人，出來要有水喝。', 'Then it goes to the Arch-root Camp. Whoever goes in should have water when they come out.')] },
         homes: { ...T('留給鎮上的住戶', 'To the homes'), flag: 'flag_f016_water_ration_reformed', lines: [T('好。從今天起第三聲鑼可以敲兩輪，你也來領。', 'Good. From today the third gong can sound twice. Come and draw yours.')] },
         caravan: { ...T('讓商隊帶上路', 'To the caravan'), flag: 'flag_f016_water_ration_reformed', lines: [T('商隊記得誰給過水。他們收東西會多算你一點。', 'A caravan remembers who gave it water. They will pay you a little more for what you bring.')] } } }],
     reward: { col: 5200, items: [['steel', 4], ['sand', 4], ['skin', 1]], perk: ['barrel', c => c.b('last-barrel', 'b2')] },
-    gain: c => ({ front: T('根口營地多補一顆回復結晶', 'the camp tops you up to one extra crystal'), homes: T('每天可以領兩次水', 'you may draw water twice a day'), caravan: T('哈坎收魚多付一成', 'Hakan pays a tenth more for fish') }[c.b('last-barrel', 'b2')] || T('依最後的選擇而定', 'depends on your last choice')),
+    gain: c => ({ front: T('拱根營地多補一顆回復結晶', 'the camp tops you up to one extra crystal'), homes: T('每天可以領兩次水', 'you may draw water twice a day'), caravan: T('哈坎收魚多付一成', 'Hakan pays a tenth more for fish') }[c.b('last-barrel', 'b2')] || T('依最後的選擇而定', 'depends on your last choice')),
     end: T('鑼照敲。敲到最後一聲，桶子裡還有水。', 'The gong sounds as it always has. At the last stroke there is still water in the barrel.'),
   },
   {
@@ -99,7 +99,7 @@ const quests = [
   },
   {
     id: 'empty-shell', from: 'shell', when: c => c.save.step >= 4, zh: '換殼者留下的空殼', en: 'The Shell It Left Behind',
-    about: T('根口營地旁半埋著一具空殼，是另一種怪物換下來的。巴魯想拆，塔莉亞想拿去裝水，你也可以自己留著。', 'A great empty shell lies half buried by the Rootmouth Camp, cast off by some other beast. Baru would take it apart. Talia would fill it with water. Or you could keep it.'),
+    about: T('拱根營地旁半埋著一具空殼，是另一種怪物換下來的。巴魯想拆，塔莉亞想拿去裝水，你也可以自己留著。', 'A great empty shell lies half buried by the Arch-root Camp, cast off by some other beast. Baru would take it apart. Talia would fill it with water. Or you could keep it.'),
     ask: [T('殼面一邊結鹽，一邊長著濕木的根索。邊緣有一道深深的夾痕。先量清楚，再想要交給誰。', 'Salt on one side of the shell, wetwood rootlets on the other. A deep pinch mark runs along the rim. Measure it first. Then decide who should have it.')],
     steps: [
       { id: 'measure', zh: '量殼縫、根索結和夾痕', en: 'Measure the seam, the root knot and the pinch mark', verb: T('量', 'Measure'), sec: 2, do: 'KneelInspect', flag: 'flag_f016_hermit_shell_intel', at: () => { const { x, z } = CAMP.shell; return [{ x: x + 2.1, z: z - .4, y: 0, r: 1.4, zh: '殼縫', en: 'The seam', say: T('殼縫比殼面軟。會換殼的東西，換殼前後要打的地方不一樣。', 'The seam is softer than the plate. A beast that changes shells changes its weak spot too.') }, { x: x - .4, z: z + 2.1, y: 0, r: 1.4, zh: '根索結', en: 'The root knot', say: T('根索是活的，還在往殼裡長。', 'The rootlets are alive and still growing inward.') }, { x: x + .3, z: z - 2.2, y: 0, r: 1.4, zh: '夾痕', en: 'The pinch mark', say: T('兩排齒痕。夾它的不是同類，是鱷魚，很大的那一隻。', 'Two rows of teeth. Not its own kind. A crocodile did this. The big one.') }]; } },
@@ -108,7 +108,7 @@ const quests = [
         a: [{ to: 'baru', zh: '把殼片交給巴魯', en: 'Take the shell piece to Baru', ask: T('這片殼給你', 'This piece is for you'), lines: [T('鹽蝕不進去？拿來。我爐子上那些銅，一年要換兩回。', 'Salt cannot eat it? Hand it over. I replace the copper on those stills twice a year.'), T('磨成粉抹在你劍上，刃口會咬得深一點。', 'Ground fine and rubbed on your blade, it will bite a little deeper.')], flag: 'flag_f016_shell_to_smith' }],
         b: [{ to: 'talia', zh: '請塔莉亞派人搬空殼', en: 'Ask Talia to send for the shell', ask: T('有個東西能裝水', 'I found something that holds water'), lines: [T('這麼大？能裝三十桶。我叫人今晚就去搬。', 'That big? It would take thirty barrels. I will send people tonight.'), T('先擺在營地用吧。從林子裡出來的人最渴。', 'Let it serve at the camp first. Nobody is thirstier than someone coming out of those trees.')], flag: 'flag_f016_shell_to_water_office' }],
         c: [{ zh: '在營火邊把殼片綁成盾面', en: 'Bind the plate by the campfire', verb: T('綁緊', 'Bind it'), sec: 3, do: 'BlacksmithHammer', snd: 'creak', flag: 'flag_f016_shell_kept_as_shield', at: () => [{ x: CAMP.x + 1.9, z: CAMP.z + 1.2, zh: '營火邊', en: 'By the fire', say: T('擋得住一口。大概也只有一口。', 'It will stop one bite. Probably just the one.') }] }] } }],
-    reward: { col: 3800, items: [['shard', 2], ['root', 3]], perk: ['shell', c => c.b('empty-shell')] }, gain: c => ({ a: T('劍的傷害提高 5%', 'your blade deals 5% more damage'), b: T('根口營地可以喝到熱水，回血加快', 'the camp now has hot water, and you recover faster'), c: T('替你擋下鱷魚王的一擊，之後碎裂', 'it blocks one blow from the crocodile king, then breaks') }[c.b('empty-shell')] || T('依交給誰而定', 'depends on who gets it')),
+    reward: { col: 3800, items: [['shard', 2], ['root', 3]], perk: ['shell', c => c.b('empty-shell')] }, gain: c => ({ a: T('劍的傷害提高 5%', 'your blade deals 5% more damage'), b: T('拱根營地可以喝到熱水，回血加快', 'the camp now has hot water, and you recover faster'), c: T('替你擋下鱷魚王的一擊，之後碎裂', 'it blocks one blow from the crocodile king, then breaks') }[c.b('empty-shell')] || T('依交給誰而定', 'depends on who gets it')),
     end: T('隱者不要的殼，人類拿來活命。', 'The hermit was done with it. People are not.'),
   },
 
@@ -120,7 +120,7 @@ const quests = [
     steps: [
       { id: 'carry', zh: '把鹽簍從鹽屋扛到長屋', en: 'Carry the baskets from the salt house to the longhouse', haul: { n: 3, sec: 80, prop: 'basketSalt', from: { x: -20.7, z: 102.9, zh: '鹽屋門口', en: 'Salt house door', verb: T('扛起鹽簍', 'Shoulder a basket') }, to: { x: 0, z: 78.6, r: 2.4, zh: '長屋門口', en: 'Longhouse door', verb: T('放下鹽簍', 'Set it down') }, late: T('擱太久，鹽化了。再從鹽屋扛一次', 'Too slow. The salt has melted. Start again from the salt house'), wet: T('鹽簍泡水，全化了。再扛一次', 'The basket went under and the salt is gone. Try again') } },
       { id: 'tell', to: 'dongo', zh: '告訴東戈鹽都到了', en: 'Tell Dongo it is done', ask: T('三簍都搬完了', 'All three are in'), lines: [T('這麼快？我得去跟烏瑪說，今晚的湯可以鹹一點。', 'Already? I will tell Uma tonight\'s soup can be saltier.')] }],
-    reward: { col: 450 }, end: T('那天晚上的湯，每個人都多喝了一碗水。', 'That night everyone needed a second cup of water with the soup.'),
+    flag: 'flag_f016_salt_baskets_delivered', reward: { col: 450 }, end: T('那天晚上的湯，每個人都多喝了一碗水。', 'That night everyone needed a second cup of water with the soup.'),
   },
   {
     id: 'three-tastes', from: 'uma', zh: '一鍋鮮缺三味', en: 'Three Tastes Short',
@@ -129,7 +129,7 @@ const quests = [
     steps: [
       { id: 'gather', zh: '採野薑、水椒和岩鹽', en: 'Gather ginger, pepper and rock salt', verb: T('採', 'Gather'), sec: 1.5, do: 'KneelInspect', snd: 'flap', at: [{ x: -8.6, z: 41.2, prop: 'ginger', zh: '野薑', en: 'Wild ginger' }, { x: 27.8, z: 3.2, prop: 'pepper', zh: '水椒', en: 'Water pepper', foes: { kind: 'frog', n: 2, r: 6 }, warn: T('蛙兵也愛吃水椒！', 'The frogs like it too!') }, { x: -2.4, z: -6.4, prop: 'saltcrust', zh: '岩鹽', en: 'Rock salt' }] },
       { id: 'bring', to: 'uma', zh: '把三味拿給烏瑪', en: 'Bring them to Uma', ask: T('三樣都找到了', 'I found all three'), lines: [T('薑拍碎，椒整串，鹽最後放。好，現在才叫一鍋鮮。', 'Crush the ginger, leave the pepper whole, salt goes in last. There. Now it is a stew.'), T('以後你拿魚來，我給你多熬一會兒。', 'From now on, when you bring fish, I will simmer yours longer.')] }],
-    reward: { col: 500, perk: ['stew', true] }, gain: T('一鍋鮮的效果延長到五分鐘', 'the stew now lasts five minutes'), end: T('烏瑪在鍋邊綁了三條繩子，用完一味就解一條。', 'Uma ties three cords to the pot and undoes one whenever a taste runs out.'),
+    flag: 'flag_f016_uma_stew_restored', reward: { col: 500, perk: ['stew', true] }, gain: T('一鍋鮮的效果延長到五分鐘', 'the stew now lasts five minutes'), end: T('烏瑪在鍋邊綁了三條繩子，用完一味就解一條。', 'Uma ties three cords to the pot and undoes one whenever a taste runs out.'),
   },
   {
     id: 'drifting-nets', from: 'petta', zh: '漂走的網', en: 'Nets Adrift',
@@ -138,7 +138,7 @@ const quests = [
     steps: [
       { id: 'haul', boat: true, zh: '划船撈回四片網', en: 'Haul in four nets by boat', verb: T('撈起漁網', 'Haul in the net'), snd: 'splash', at: [{ x: 52, z: 88, y: 0, prop: 'netfloat', float: 1 }, { x: 71, z: 87, y: 0, prop: 'netfloat', float: 1 }, { x: 60, z: 70, y: 0, prop: 'netfloat', float: 1 }, { x: 33, z: 74, y: 0, prop: 'netfloat', float: 1, say: T('網裡纏著一隻小烏龜。你解開三個結，牠頭也不回地游走了。', 'A small turtle is caught in this one. You undo three knots and it swims off without looking back.') }] },
       { id: 'return', to: 'petta', zh: '把網還給佩塔', en: 'Return the nets to Petta', ask: T('四片網都在這裡', 'Here are your nets'), lines: [T('少了三個結？是你解的？手法很醜，不過沒有割斷線。謝了。', 'Three knots missing. You undid them? Ugly work, but you never cut the line. Thank you.')] }],
-    reward: { col: 700, items: [['cloth', 2]] }, end: T('佩塔把那三個結留著沒補，說是烏龜的門。', 'Petta left those three knots undone and calls it the turtle\'s door.'),
+    flag: 'flag_f016_petta_nets_recovered', reward: { col: 700, items: [['cloth', 2]] }, end: T('佩塔把那三個結留著沒補，說是烏龜的門。', 'Petta left those three knots undone and calls it the turtle\'s door.'),
   },
   {
     id: 'beat-dongo', from: 'luka', zh: '別輸給東戈', en: 'Do Not Lose to Dongo',
@@ -147,7 +147,7 @@ const quests = [
     steps: [
       { id: 'win', on: 'race', test: r => (r.n === 1 ? 1 : 0), zh: '在穿根競舟拿下第一名', en: 'Finish first in the Root-Arch Regatta', hint: { x: 37, z: 96.2, h: 2.4, far: true, zh: '東碼頭', en: 'East landing' } },
       { id: 'tell', to: 'luka', zh: '去找盧卡', en: 'Go and see Luka', ask: T('我先過旗了', 'I was first under the flags'), lines: [T('我看到了！全鎮都看到了！你看他，他還在笑。', 'I saw! The whole town saw! Look at that. Dongo is still smiling.'), T('……算了，他是真的開心。', '...Never mind. That smile is real.')] }],
-    reward: { col: 800 }, end: T('東戈隔天送來一把自己削的短槳，沒有留話。', 'The next day Dongo left a short paddle he had carved. No note.'),
+    flag: 'flag_f016_regatta_dongo_beaten', reward: { col: 800 }, end: T('東戈隔天送來一把自己削的短槳，沒有留話。', 'The next day Dongo left a short paddle he had carved. No note.'),
   },
   {
     id: 'old-rod', from: 'hakan', zh: '老銅鑼的竿子', en: 'The Rod Old Gong Took',
@@ -157,7 +157,7 @@ const quests = [
       { id: 'find', zh: '划船到東南泥島找老竿', en: 'Row to the south-eastern isle and find the rod', verb: T('拔出老竿', 'Pull out the old rod'), sec: 2.4, do: 'KneelInspect', snd: 'creak', at: [{ x: 61, z: 108.5, prop: 'oldrod', rx: .3, zh: '老竹竿', en: 'The old rod', foes: { kind: 'croc', n: 2, r: 8 }, warn: T('竿子旁邊的泥動了！', 'The mud beside the rod is moving!'), say: T('竿尾刻著一個圓圈。線早就爛了，竹子還是韌的。', 'A ring is cut into the butt. The line rotted long ago. The bamboo still bends.') }] },
       { id: 'fish', on: 'fish', test: r => (r.kg >= 2 ? 1 : 0), zh: '用老竿釣一尾兩公斤以上的魚', en: 'Land a fish of two kilos or more with the old rod', hint: { x: -41, z: 97, h: 2.4, far: true, zh: '西棧橋', en: 'West pier' } },
       { id: 'return', to: 'hakan', zh: '把竿子還給哈坎', en: 'Return the rod to Hakan', ask: T('這是你的竿子', 'This is your rod'), lines: [T('……變輕了。還是我老了。', '...It has got lighter. Or I have got old.'), T('你留著用。它認得大魚，比我還清楚。', 'Keep it. It knows a big fish better than I do.')] }],
-    reward: { col: 900, perk: ['rod', true] }, gain: T('釣線能多承受一成五的拉力', 'your line takes fifteen percent more strain'), end: T('哈坎現在坐在西棧橋，手上空空的，只看浮標。', 'Hakan sits on the west pier with empty hands now, just watching the float.'),
+    flag: 'flag_f016_hakan_rod_found', reward: { col: 900, perk: ['rod', true] }, gain: T('釣線能多承受一成五的拉力', 'your line takes fifteen percent more strain'), end: T('哈坎現在坐在西棧橋，手上空空的，只看浮標。', 'Hakan sits on the west pier with empty hands now, just watching the float.'),
   },
   {
     id: 'three-egrets', from: 'hakan', when: c => c.done('old-rod') || c.save.step >= 2, zh: '白鷺不怕誰', en: 'Whom the Egrets Trust',
@@ -166,7 +166,7 @@ const quests = [
     steps: [
       { id: 'watch', watch: (C, got) => { let id = null, d0 = 11.5; (C.critters?.birds || []).forEach((b, i) => { if (!b.at || b.to || got.includes('b' + i)) return; const d = Math.hypot(b.pos.x - C.P.pos.x, b.pos.z - C.P.pos.z); if (d < d0) { d0 = d; id = 'b' + i; } }); return id; }, n: 3, sec: 3.4, verb: T('別動，看著牠', 'Hold still and watch'), zh: '慢慢靠近，站定看三隻白鷺', en: 'Approach slowly and stand still to watch three egrets', hint: C => null },
       { id: 'tell', to: 'hakan', zh: '告訴哈坎白鷺先看哪裡', en: 'Tell Hakan where the egrets looked', ask: T('牠們都先看水裡', 'They looked at the water first'), lines: [T('看魚。看完魚才看你。那就是說，你沒有魚重要。', 'At the fish. You came second. So you matter less than a fish.'), T('在這片沼澤，這是好事。', 'In this marsh, that is a good thing.')] }],
-    reward: { col: 400 }, end: T('白鷺沒有飛走，只是把另一隻腳也放下來。', 'The egret did not fly. It only put its other foot down.'),
+    flag: 'flag_f016_egret_signs_learned', reward: { col: 400 }, end: T('白鷺沒有飛走，只是把另一隻腳也放下來。', 'The egret did not fly. It only put its other foot down.'),
   },
   {
     id: 'dew-herbs', from: 'sia', when: c => c.save.step >= 2, zh: '止血草趁露水', en: 'Bloodwort Before the Dew Dries',
@@ -175,7 +175,7 @@ const quests = [
     steps: [
       { id: 'pick', zh: '採五株止血草', en: 'Pick five stalks of bloodwort', verb: T('採止血草', 'Pick the bloodwort'), sec: 1.3, do: 'KneelInspect', snd: 'flap', at: [{ x: 52.6, z: .8, prop: 'bloodwort' }, { x: 45.5, z: 7.2, prop: 'bloodwort' }, { x: 64.8, z: -9.4, prop: 'bloodwort' }, { x: 73.6, z: -16.2, prop: 'bloodwort', foes: { kind: 'frog', n: 3, r: 7 }, warn: T('草叢裡蹲著蛙兵！', 'Frogs are crouching in the grass!') }, { x: 36.4, z: -4.6, prop: 'bloodwort' }] },
       { id: 'bring', to: 'sia', zh: '把止血草交給希婭', en: 'Bring the bloodwort to Sia', ask: T('五株，根都留著', 'Five, and the roots are still in'), lines: [T('露水也還在。這批膏會很好。你多帶兩盒走。', 'And the dew is still on. This will be a good batch. Take two extra tins.')] }],
-    reward: { col: 600, perk: ['salve', 5] }, gain: T('止血膏最多帶五盒', 'you can carry five tins of salve'), end: T('留在土裡的根，隔天早上又冒出兩片葉子。', 'By morning the roots left in the ground had put up two new leaves.'),
+    flag: 'flag_f016_bloodwort_stocked', reward: { col: 600, perk: ['salve', 5] }, gain: T('止血膏最多帶五盒', 'you can carry five tins of salve'), end: T('留在土裡的根，隔天早上又冒出兩片葉子。', 'By morning the roots left in the ground had put up two new leaves.'),
   },
   {
     id: 'leaky-still', from: 'baru', when: c => c.save.step >= 1, zh: '爐子漏氣', en: 'The Leaking Still',
@@ -184,7 +184,7 @@ const quests = [
     steps: [
       { id: 'resin', zh: '從老樹上刮三塊樹脂', en: 'Scrape three lumps of resin from old trees', verb: T('刮下樹脂', 'Scrape off the resin'), sec: 1.8, do: 'BrowseNoticeBoard', snd: 'wood', r: 2.4, at: () => RESIN },
       { id: 'forge', to: 'baru', zh: '趁熱幫巴魯封住接縫', en: 'Help Baru close the seam while it is hot', ask: T('樹脂拿來了', 'I have the resin'), verb: T('接過鎚子', 'Take the hammer'), lines: [T('好，夠老。我抹，你敲。火一亮就落鎚，慢了就硬了。', 'Good and old. I spread, you strike. When it glows, hit it. Wait and it sets.')], riddle: { type: 'bar', rounds: 4, speed: .52, zone: .12, title: T('封住銅鍋的接縫', 'Close the Seam'), lead: T('接縫亮起來的時候落鎚，四下敲緊。', 'Strike when the seam glows. Four good blows will close it.'), win: T('嘶聲停了。冷凝管開始一滴一滴往下掉。', 'The hiss stops. The condenser begins to drip.') } }],
-    reward: { col: 700, items: [['steel', 1]] }, end: T('第三口鍋現在最安靜。巴魯反而常常去聽它。', 'The third still is the quiet one now. Baru goes over to listen to it anyway.'),
+    flag: 'flag_f016_third_still_sealed', reward: { col: 700, items: [['steel', 1]] }, end: T('第三口鍋現在最安靜。巴魯反而常常去聽它。', 'The third still is the quiet one now. Baru goes over to listen to it anyway.'),
   },
   {
     id: 'salt-chest', from: 'oren', when: c => c.done('false-spring') || c.save.step >= 2, zh: '鎖著的鹽箱', en: 'The Locked Salt Chest',
@@ -196,21 +196,21 @@ const quests = [
       { id: 'hakan', to: 'hakan', zh: '問哈坎：她喜歡數什麼', en: 'Ask Hakan what she liked to count', ask: T('奧倫的老師喜歡數什麼？', 'What did Oren\'s teacher like to count?'), lines: [T('我那尾魚。掛在秤魚板最上面的，她每天來唸一次幾公斤，零頭不算。最後一輪。', 'My fish. The one at the top of the board. She came by every day to read out the kilos, never the odd bit. The last wheel.')] },
       { id: 'open', zh: '打開鹽屋旁的鹽箱', en: 'Open the chest beside the salt house', verb: T('轉動鎖輪', 'Turn the wheels'), at: [{ x: -17.6, z: 107.2, zh: '鹽箱', en: 'The salt chest' }], riddle: { type: 'cows', n: 3, code: '349', title: T('鎖著的鹽箱', 'The Locked Salt Chest'), lead: T('三個轉輪，數字都不一樣。想好了再扳；扳不開也會告訴你對了幾個。', 'Three wheels, no digit twice. Think, then pull. Even a wrong try tells you how many are right.'), win: T('鎖舌退開。箱子裡只有一把舊秤和一張字條。', 'The bolt slides back. Inside there is only an old scale and a note.') } },
       { id: 'tell', to: 'oren', zh: '把字條拿給奧倫', en: 'Take the note to Oren', ask: T('箱子打開了', 'The chest is open'), lines: [T('「你終於肯出門跟人說話了。」……她連這個都算好了。', '"So you finally went out and talked to people." ...She even counted on that.'), T('秤我留著。錢你拿，照她的秤，沒有少。', 'I will keep the scale. The money is yours. By her weights, nothing short.')] }],
-    reward: { col: 1000, items: [['sand', 1]] }, end: T('奧倫開始在傍晚收攤，去長屋坐一會兒。', 'Oren has begun closing the stall at dusk to sit in the longhouse for a while.'),
+    flag: 'flag_f016_salt_teacher_note_found', reward: { col: 1000, items: [['sand', 1]] }, end: T('奧倫開始在傍晚收攤，去長屋坐一會兒。', 'Oren has begun closing the stall at dusk to sit in the longhouse for a while.'),
   },
   {
     id: 'road-clear', from: 'board', when: c => c.save.step >= 1, zh: '倒木清路單', en: 'Clearing the Log Roads',
     about: T('水務處張貼：倒木路上野怪太多，取水的人不敢出門。清出六隻的路就付錢。', 'Posted by the water office: too many beasts on the log roads, and the water carriers will not go out. Paid for six.'),
-    ask: [T('「倒木路清路單。鱷魚、蛙兵、樹衛都算，六隻為一單。回來找塔莉亞蓋章。」', '"Log road clearance. Crocodiles, frogs and bark guards all count. Six to a slip. See Talia for the stamp."')],
+    ask: [T('「倒木路清路單。鱷魚、蛙兵、鱷魚侍衛都算，六隻為一單。回來找塔莉亞蓋章。」', '"Log road clearance. Crocodiles, frog soldiers and crocodile guards all count. Six to a slip. See Talia for the stamp."')],
     steps: [{ id: 'clear', kill: ['croc', 'frog', 'guard'], n: 6, zh: '在野外打倒六隻野怪', en: 'Defeat six beasts in the wild' }, { id: 'stamp', to: 'talia', zh: '找塔莉亞蓋章', en: 'Have Talia stamp the slip', ask: T('清路單做完了', 'The slip is done'), lines: [T('六隻，我記上了。今天有兩個人肯往北走，那是你的功勞。', 'Six. Entered. Two people were willing to walk north today. That is your doing.')] }],
-    reward: { col: 800, items: [['leather', 1]] }, end: T('委託板上換了新的一張，底下畫著一雙腳印。', 'A fresh slip has gone up. Someone has drawn a pair of footprints at the bottom.'),
+    flag: 'flag_f016_log_roads_cleared', reward: { col: 800, items: [['leather', 1]] }, end: T('委託板上換了新的一張，底下畫著一雙腳印。', 'A fresh slip has gone up. Someone has drawn a pair of footprints at the bottom.'),
   },
   {
     id: 'snaggletooth', from: 'board', when: c => c.save.step >= 2, zh: '懸賞：老斷牙', en: 'Bounty: Old Snaggletooth',
     about: T('東邊長岬上有一隻缺了半排牙的老鱷，咬沉過兩艘獨木舟。盧卡和佩塔湊了一筆賞金。', 'An old crocodile with half its teeth gone keeps the long eastern spit. It has sunk two canoes. Luka and Petta have pooled a bounty.'),
     ask: [T('「老斷牙。左邊的牙全斷了，所以牠一定往右咬。在東邊長岬。賞金合出：盧卡、佩塔。」', '"Old Snaggletooth. No teeth left on the left side, so it always bites right. Long spit, east. Bounty paid by Luka and Petta."')],
     steps: [{ id: 'hunt', zh: '到東邊長岬打倒老斷牙', en: 'Bring down Old Snaggletooth on the eastern spit', elite: { kind: 'croc', x: 71.5, z: -15.5, tag: T('老斷牙', 'Old Snaggletooth'), leash: 26, look: 4, def: { hp: 4600, lv: 31, size: 1.22 } } }, { id: 'claim', to: 'luka', zh: '找盧卡領賞', en: 'Collect the bounty from Luka', ask: T('老斷牙不會再咬船了', 'Snaggletooth is done biting boats'), lines: [T('真的？我爸那艘就是牠咬的。……我得去跟佩塔說。', 'Truly? It took my father\'s boat. ...I have to go and tell Petta.')] }],
-    reward: { col: 1500, items: [['leather', 2], ['steel', 1]] }, end: T('碼頭多了一塊木板，刻著兩艘船的名字。', 'There is a new plank at the landing with two boats\' names on it.'),
+    flag: 'flag_f016_snaggletooth_slain', reward: { col: 1500, items: [['leather', 2], ['steel', 1]] }, end: T('碼頭多了一塊木板，刻著兩艘船的名字。', 'There is a new plank at the landing with two boats\' names on it.'),
   },
   {
     id: 'lost-surveyors', from: 'talia', when: c => c.save.step >= 4, zh: '失蹤的測繪隊', en: 'The Missing Survey Party',
@@ -219,7 +219,7 @@ const quests = [
     steps: [
       { id: 'tags', seek: 24, zh: '在迷根林的死路找回四塊名牌', en: 'Recover four name tags from the dead ends of the Rootmaze', verb: T('取下名牌', 'Take the tag'), sec: 1.8, do: 'KneelInspect', at: () => LOST.map((c, i) => ({ x: c.x + Math.cos(i * 2 + 1) * .95, z: c.z + Math.sin(i * 2 + 1) * .95, prop: 'nametag', ry: i * 1.7, ...TAGS[i] })), fx: (C, p) => C.reveal?.(p.x, p.z, 26) },
       { id: 'home', to: 'talia', zh: '把名牌交給塔莉亞', en: 'Give the tags to Talia', ask: T('四塊名牌都在', 'All four tags are here'), lines: [T('……謝謝。我來敲門就好，這種事不該由旅人去說。', '...Thank you. I will knock on the doors. A traveller should not have to say it.'), T('他們的圖你留著。畫到一半，可是畫過的地方都是對的。', 'Keep their chart. It is only half drawn. But every part they drew is right.')] }],
-    reward: { col: 1200, items: [['root', 1]] }, gain: T('測繪隊畫過的地方會補進迷根林地圖', 'the parts they surveyed appear on your Rootmaze chart'), end: T('那天傍晚的鑼多敲了四聲。沒有人排隊。', 'At dusk the gong sounded four more times. Nobody queued.'),
+    flag: 'flag_f016_surveyor_tags_returned', reward: { col: 1200, items: [['root', 1]] }, gain: T('測繪隊畫過的地方會補進迷根林地圖', 'the parts they surveyed appear on your Rootmaze chart'), end: T('那天傍晚的鑼多敲了四聲。沒有人排隊。', 'At dusk the gong sounded four more times. Nobody queued.'),
   },
 ];
 const TAGS = [

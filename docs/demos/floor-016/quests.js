@@ -19,7 +19,8 @@ const el = (tag, cls, parent, text) => { const e = document.createElement(tag); 
  *   seek 為靠近幾公尺才顯示位置（要自己找的東西）
  *   { watch: (C, 看過的) => 代號, n, sec }  站定觀察　　{ riddle: {type…}, at | to }     解開機關
  *   { by: { 代號: [步驟…] } }        依先前的選擇走不同的路
- * @param {object} C 主程式的接口（見 main.js 的 HOOK）
+ *   任務本身的 flag 在全部做完時寫入；每一步、每個選擇也可以有自己的 flag
+ * @param {object} C 主程式的接口（見 main.js 的 HOOK）；C.pay 收 { id, col, items, flags } 或一串，同一個 id 只能發一次
  * @param {object} D { floor, quests, posts, items, places, traces }
  */
 export function createQuests(C, D) {
@@ -33,7 +34,7 @@ export function createQuests(C, D) {
 
   // ── 進度 ──
   const task = q => { const c = cur(q), s = st(q); if (!c) return ''; const n = total(c), t = haul?.q === q ? L(`　剩 ${Math.ceil(haul.t)} 秒`, `  ${Math.ceil(haul.t)} s left`) : ''; return say(c.text || c) + (n > 1 ? `　${s.n}/${n}` : '') + t; };
-  const pay = r => { const items = (r.items || []).map(([id, n]) => ({ id, n, ...D.items[id] })); C.pay({ col: r.col || 0, items, flags: r.flags || [] }); }, flag = f => f && pay({ flags: [f].flat() });
+  const bill = q => ({ id: q.id, col: q.reward.col || 0, items: (q.reward.items || []).map(([id, n]) => ({ id, n, ...D.items[id] })) }), flag = f => f && C.pay({ flags: [f].flat() });
   const prize = r => [r.col ? L(`${r.col.toLocaleString('en')} 珂爾`, `${r.col.toLocaleString('en')} Col`) : '', ...(r.items || []).map(([id, n]) => tr(D.items[id]) + (n > 1 ? ` ×${n}` : ''))].filter(Boolean).join(L('、', ', '));
   function accept(q) { S().q[q.id] = { i: 0, j: 0, n: 0, got: [] }; S().on = q.id; log.accept(D.floor, q.id); persist(); sound.play('good'); C.card(L('接下委託', 'New request'), tr(q), task(q), 5, 'side'); draw(); }
   function bump(q, k = 1) { const s = st(q), c = cur(q); if (!c) return; s.n += k; if (s.n >= total(c)) next(q); else { persist(); toast(`${tr(q)}　${s.n}/${total(c)}`); draw(); } }
@@ -41,10 +42,10 @@ export function createQuests(C, D) {
     const s = st(q), a = q.steps[s.i]; flag(val(cur(q)?.flag)); s.n = 0; s.got = []; s.clear = []; s.j++; if (s.j >= list(q, s).length) { log.advance(D.floor, q.id, a.id); s.i++; s.j = 0; }
     if (party?.q === q) part(); if (s.i >= q.steps.length) { finish(q); return; } persist(); sound.play('ui'); C.card(tr(q), task(q), '', 5, 'side'); draw();
   }
-  function finish(q) { const s = st(q); s.end = true; if (q.reward.perk) { const [k, v] = q.reward.perk; S().perk[k] = val(v) ?? true; } if (S().on === q.id) S().on = live()[0]?.id || ''; persist(); draw(); reward(q); }
+  function finish(q) { const s = st(q); s.end = true; flag(q.flag); if (q.reward.perk) { const [k, v] = q.reward.perk; S().perk[k] = val(v) ?? true; } if (S().on === q.id) S().on = live()[0]?.id || ''; persist(); draw(); reward(q); }
   /** 領獎以共用日誌為準：領過、或存檔壞了，就只留紀錄不發東西 */
   async function reward(q) {
-    const r = await log.claim(D.floor, q.id), got = [prize(q.reward), say(q.gain) || ''].filter(Boolean).join(L('；', '; ')); if (r) pay(q.reward); sound.play('win2'); C.card(L('委託完成', 'Request complete'), tr(q), r ? got : log.state(D.floor, q.id) === 'done' ? L('這份委託以前領過獎了，只留紀錄', 'Already rewarded once. Recorded only') : L('存檔寫不進去，這次不發獎', 'The save cannot be written, so no reward this time'), 7, 'done'); C.drawQuest();
+    const r = await log.claim(D.floor, q.id), got = [prize(q.reward), say(q.gain) || ''].filter(Boolean).join(L('；', '; ')); if (r) C.pay(bill(q)); sound.play('win2'); C.card(L('委託完成', 'Request complete'), tr(q), r ? got : log.state(D.floor, q.id) === 'done' ? L('這份委託以前領過獎了，只留紀錄', 'Already rewarded once. Recorded only') : L('存檔寫不進去，這次不發獎', 'The save cannot be written, so no reward this time'), 7, 'done'); C.drawQuest();
   }
 
   // ── 對話 ──
@@ -174,8 +175,10 @@ export function createQuests(C, D) {
 
   /** 清掉場上所有暫時的東西；keep 為 false 時連進度一起清（重來本層） */
   function clear(keep = true) { work = null; gaze = null; gauge(); if (haul) { letGo(); haul = null; } if (ring) { drop(ring.list); ring = null; } if (party) { const f = party.f; drop(party.list); party = null; f.free(); } for (const f of leaving.splice(0)) f.free(); for (const m of beasts.values()) if (C.mobs.includes(m)) C.removeMob(m); beasts.clear(); if (!keep) save.side = null; dress(); gather(); lastLine = ''; draw(); }
-  // 讀檔：共用日誌落後就補上；做完但還沒領到獎的補領；內容改版後對不上的步驟退回上一步
-  for (const q of Q) { const s = st(q); if (!s) continue; log.accept(D.floor, q.id); if (!s.end && !cur(q)) { s.i = clamp(s.i, 0, q.steps.length - 1); s.j = 0; s.n = 0; s.got = []; } for (let i = 0; i < (s.end ? q.steps.length : s.i); i++) log.advance(D.floor, q.id, q.steps[i].id); if (s.end && log.state(D.floor, q.id) === 'ready') reward(q); }
+  // 讀檔：共用日誌落後就補上；做完但還沒領到獎的補領；領了卻來不及寫進存檔的（剛做完就關掉頁面）補發；內容改版後對不上的步驟退回上一步
+  const owed = [];
+  for (const q of Q) { const s = st(q); if (!s) continue; log.accept(D.floor, q.id); if (!s.end && !cur(q)) { s.i = clamp(s.i, 0, q.steps.length - 1); s.j = 0; s.n = 0; s.got = []; } for (let i = 0; i < (s.end ? q.steps.length : s.i); i++) log.advance(D.floor, q.id, q.steps[i].id); if (s.end) { if (log.state(D.floor, q.id) === 'ready') reward(q); else owed.push(bill(q)); } }
+  if (owed.length) C.pay(owed);
   for (const q of D.solids || []) world.solids.push(q);
   gather(); draw();
   return {

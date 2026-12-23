@@ -134,8 +134,19 @@ function record(id, v, col, low = false) {
   return { best: better, top: best[id] || 0, prize: pay ? L(`獎金 ${pay} 珂爾`, `Prize: ${pay} Col`) : L('今天的獎金領過了，成績照記', 'Prize already paid today. The score still counts') };
 }
 async function purse(col) { if (DEV) return; try { const store = openSave({ floor: 16 }), st = await store.load(); if (st.status === 'ok' || st.status === 'empty') await store.patch(w => { w.enterFloor(); w.addCol(col); }); store.close(); } catch (e) { console.warn('[floor-016] 獎金未寫入共用存檔', e); } }
-/** 支線報酬：錢、材料與世界旗標一次寫進共用存檔 */
-async function pay({ col = 0, items = [], flags = [] }) { if (DEV) return; try { const store = openSave({ floor: 16 }), st = await store.load(); if (st.status === 'ok' || st.status === 'empty') await store.patch(w => { w.enterFloor(); if (col) w.addCol(col); for (const q of items) w.addItem(q.id, q.n, { category: q.category, name_zh: q.zh, name_en: q.en }); for (const f of flags) w.setFlag(f, true); }); store.close(); } catch (e) { console.warn('[floor-016] 支線報酬未寫入共用存檔', e); } }
+/** 支線的報酬與世界旗標寫進共用存檔。有 id 的報酬會在同一次寫入裡記下「發過了」，所以載入時可以放心補發，不會多給 */
+async function pay(list) {
+  if (DEV) return; try {
+    const store = openSave({ floor: 16 }), st = await store.load(), had = st.doc?.floor016_world?.paid || [], due = [list].flat().filter(r => !r.id || !had.includes(r.id));
+    if (due.length && (st.status === 'ok' || st.status === 'empty')) {
+      const r = await store.patch(w => {
+        const own = w.world() || {}, paid = [...own.paid || []], n = paid.length; w.enterFloor();
+        for (const { id, col = 0, items = [], flags = [] } of due) { if (id && paid.includes(id)) continue; if (id) paid.push(id); if (col) w.addCol(col); for (const q of items) w.addItem(q.id, q.n, { category: q.category, name_zh: q.zh, name_en: q.en }); for (const f of flags) w.setFlag(f, true); }
+        if (paid.length > n) w.setWorld({ ...own, paid });
+      }); if (!r.ok) throw new Error(r.reason || r.status);
+    } store.close();
+  } catch (e) { console.warn('[floor-016] 支線報酬未寫入共用存檔，下次載入會再補', e); }
+}
 /** 開始一場活動；結束一律走 quit() */
 function play(make, ...a) {
   if (game || P.dead || boss.active || P.air > 0) return false; standUp(); stopInput(); lock = null; target = null; P.act = P.combat = 0; P.step = null; P.busy = ''; avatar.setForm?.('relaxed', { animate: false }); avatar.setEmote?.(null); const ev = make(HOOK, ...a);
