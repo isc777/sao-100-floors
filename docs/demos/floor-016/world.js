@@ -45,14 +45,19 @@ export function buildWorld(scene, renderer) {
   // ── 樹與植物：樹皮進 B，葉片記在 leaves，最後做成一個 Batch ──
   const flora = createFlora(), leaf = o => { leaves.push(o); }, tree = (k, v, x, y, z, ry = 0, s = 1, solid = true) => { const l = flora.trees[k], t = l[v % l.length], m = mat4(x, y, z, ry, s); B.place(t.bark, m, { far: 26 }); leaf({ ...t.leaf, near: 26, matrix: m }); if (solid) solids.push({ x, z, r: t.r * s * (y < -.4 ? .84 : 1) }); };
   const grow = (k, x, y, z, ry = 0, s = 1, v = 0) => { if (k === 'palm') { tree('palm', v, x, y, z, ry, s, false); return; } leaf({ ...(k.startsWith('pads') ? flora.plants.pads[+k[4]] : flora.plants[k]), near: 13, max: 66, matrix: mat4(x, y, z, ry, s) }); };
+  const cellOf = (x, z) => { const key = `${Math.floor(x / 17)},${Math.floor(z / 17)}`; let c = fringe.get(key); if (!c) fringe.set(key, c = [new Leaves(), new Leaves()]); return c; };
   /** 沿 a→b 掛一排卡片（茅簷、垂苔、漁網），依位置收進方格 */
   const hang = (art, a, b, h, { step = 1, tone = 1, sway = 1 } = {}) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, n = Math.max(1, Math.round(l / step)), w = l / n * (art === 'net' ? 1 : 1.14), ux = dx / l, uz = dz / l; const key = `${Math.floor((a[0] + b[0]) / 34)},${Math.floor((a[2] + b[2]) / 34)}`; let c = fringe.get(key); if (!c) fringe.set(key, c = [new Leaves(), new Leaves()]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, n = Math.max(1, Math.round(l / step)), w = l / n * (art === 'net' ? 1 : 1.14), ux = dx / l, uz = dz / l; const c = cellOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
     for (let i = 0; i < n; i++) { const t = (i + .5) / n, X = a[0] + dx * t, Y = a[1] + dy * t, Z = a[2] + dz * t, H = h * (art === 'net' ? 1 : .8 + R() * .4), fl = R() > .5, k = tone * (.88 + R() * .24), kick = (R() - .5) * .16; c.forEach((L, q) => L.sheet(ART[art], q ? 1 : 2, q ? 1 : 3, (s, u) => { const e = (s - .5) * w, d = 1 - u; return [X + ux * e - uz * (Math.sin(d * 2) * .06 + kick * d), Y - d * H, Z + uz * e + ux * (Math.sin(d * 2) * .06 + kick * d)]; }, { flip: fl, color: [k, k * 1.01, k * .92], nor: [-uz * .5, .75, ux * .5], tint: (s, u) => .74 + .3 * (1 - u), free: (s, u) => (1 - u) * H * .4 * sway })); }
   };
+  /** 一條藤：at(d) 是離根部 d 公尺處的位置，[ux, uz] 是葉面的橫向；hold 公尺以內貼著樹皮，不隨風擺 */
+  const vines = dice(1677), vine = (at, len, ux, uz, { tone = .7, hold = 0, sway = 1 } = {}) => {
+    const art = ART.vines[Math.floor(vines() * ART.vines.length)], w = len * (art[2] - art[0]) / (art[3] - art[1]) * 1.25, k = tone * (.86 + vines() * .28), flip = vines() > .5, p = at(0);
+    cellOf(p[0], p[2]).forEach((L, q) => L.sheet(art, 1, q ? 3 : 7, (s, t) => { const o = at((1 - t) * len), e = (s - .5) * w; return [o[0] + ux * e, o[1], o[2] + uz * e]; }, { flip, color: [k, k * 1.01, k * .9], nor: [-uz * .5, .7, ux * .5], tint: (s, t) => .7 + .34 * (1 - t), free: (s, t) => Math.max(0, (1 - t) * len - hold) * .4 * sway })); };
   const moving = (parts, node, o) => { later.push([parts, node, o]); };
-  const ctx = { scene, B, R, kit: null, flora, signs: signs.geo, solids, decks, lamps, steam, flames, roofs, movers, spots, leaf, tree, grow, hang, moving };
-  ctx.kit = createKit(B); const T = buildTown(ctx), { gates, door } = buildRelics(ctx, T), wild = buildWild(ctx), kit = ctx.kit;
+  const ctx = { scene, B, R, kit: null, flora, signs: signs.geo, solids, decks, lamps, steam, flames, roofs, movers, spots, leaf, tree, grow, hang, vine, moving };
+  ctx.kit = createKit(B); const T = buildTown(ctx), { gates, door } = buildRelics(ctx, T), wild = buildWild(ctx, T), kit = ctx.kit;
 
   // 汲水塔的水輪：接在塔腳，跟著水流慢慢轉
   { const w = B.prefab(b => { const A = (k, g, p, o = {}) => b.add(k, g, p, o); for (const x of [-.26, .26]) { A('wood', new THREE.TorusGeometry(1.15, .055, 6, 26).rotateY(Math.PI / 2), [x, 0, 0], { color: 0x8a7252, wrap: 0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; A('wood', C8, [x, 0, 0], { scale: [.035, 2.2, .035], rot: [a, 0, 0], color: HUE.beam }); } } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; A('wood', new THREE.BoxGeometry(.6, .05, .34), [0, Math.cos(a) * 1.12, Math.sin(a) * 1.12], { rot: [a, 0, 0], color: 0x7a6549, wrap: 0 }); } A('iron', C12, [0, 0, 0], { scale: [.09, .9, .09], rot: [0, 0, Math.PI / 2], color: 0x7c857f }); }); scene.add(spots.wheel); const spin = new THREE.Object3D(); spots.wheel.add(spin); moving(w, spin, { max: 120 }); movers.push(dt => { spin.rotation.x += dt * .55; }); }
@@ -86,7 +91,7 @@ export function buildWorld(scene, renderer) {
   let deep = 0, total = 0; for (let x = -245; x <= 245; x += 5) for (let z = -245; z <= 245; z += 5) if (Math.hypot(x, z) < 245) { total++; if (height(x, z) < -1.7) deep++; }
   const sky = new THREE.Color(), shade = new THREE.Color(), rain = { v: 0 }, mist = { v: .2, target: .2 };
   return {
-    solids, decks, gates, door, gloom, rain, mist, mats, spots, lamps, lights, kit, signs, water, air, sedge, batches: out, leaves: F, flora, trees: wild.trees, deepRatio: deep / total, setKey, attach, floorAt, height, collide: body.collide, blocks: body.blocks, sight: body.sight, land,
+    solids, roofs, decks, gates, door, gloom, rain, mist, mats, spots, lamps, lights, kit, signs, water, air, sedge, batches: out, leaves: F, flora, trees: wild.trees, deepRatio: deep / total, setKey, attach, floorAt, height, collide: body.collide, blocks: body.blocks, sight: body.sight, land,
     setQuality(q) { sedge.setQuality(q); water?.setQuality(q); air.setQuality(q); },
     /** light 為 { sun, hemi, fog }：遠景、水面與空氣都跟著同一組光 */
     update(dt, t, cam, night, player, light) {
