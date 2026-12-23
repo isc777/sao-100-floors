@@ -1,7 +1,7 @@
 // 迷宮核心：用「房間＋彎曲的通道」描述一座迷宮，一次算出可走範圍、牆的輪廓、碰撞、視線、最短路與探索過的地圖。
 // 這裡沒有畫面也沒有樓層內容：牆長什麼樣子由各層自己蓋。第 16、33 層共用同一份。
 // ai_assisted: true，human_reviewed: false。
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), CELL = .5;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), CELL = .5, STEP = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /**
  * @param {object} o
@@ -33,6 +33,7 @@ export function createMaze({ x: OX, z: OZ, half, rooms, paths, width = 3.1, roug
     if (b.off) return null; const dx = x - b.x, dz = z - b.z; if (b.yaw === undefined) { const l = Math.hypot(dx, dz), k = b.r + m - l; return k > 0 ? [dx / (l || 1) * k, dz / (l || 1) * k] : null; }
     const s = Math.sin(b.yaw), c = Math.cos(b.yaw), u = dx * s + dz * c, v = dx * c - dz * s, k = (b.t ?? .45) + m - Math.abs(u); return k > 0 && Math.abs(v) < (b.w ?? 4) ? [s * k * Math.sign(u || 1), c * k * Math.sign(u || 1)] : null;
   };
+  let dirty = null; const mark = (i0, j0, i1, j1) => { dirty = dirty ? [Math.min(dirty[0], i0), Math.min(dirty[1], j0), Math.max(dirty[2], i1), Math.max(dirty[3], j1)] : [i0, j0, i1, j1]; }; // 地圖上還沒重畫的那一塊
   const api = {
     x: OX, z: OZ, half, rooms, lines, blocks, at,
     /** 世界座標版 */
@@ -55,25 +56,32 @@ export function createMaze({ x: OX, z: OZ, half, rooms, paths, width = 3.1, roug
       const loops = []; while (seg.size) { const [k0, l0] = seg.entries().next().value, s = l0.pop(); if (!l0.length) seg.delete(k0); const loop = [s[0], s[1]]; for (let n = 0; n < 40000; n++) { const k = key(...loop[loop.length - 1]), l = seg.get(k); if (!l) break; const e = l.pop(); if (!l.length) seg.delete(k); loop.push(e[1]); } if (loop.length > 12) loops.push(loop); }
       return loops.map(loop => { let len = 0; const acc = [0]; for (let i = 1; i < loop.length; i++) acc.push(len += Math.hypot(loop[i][0] - loop[i - 1][0], loop[i][1] - loop[i - 1][1])); const n = Math.max(3, Math.round(len / step)), out = []; let i = 1; for (let k = 0; k < n; k++) { const s = k / n * len; while (i < acc.length - 1 && acc[i] < s) i++; const t = (s - acc[i - 1]) / (acc[i] - acc[i - 1] || 1), x = loop[i - 1][0] + (loop[i][0] - loop[i - 1][0]) * t, z = loop[i - 1][1] + (loop[i][1] - loop[i - 1][1]) * t, e = 1, gx = at(x + e, z) - at(x - e, z), gz = at(x, z + e) - at(x, z - e), l = Math.hypot(gx, gz) || 1; out.push([x + OX, z + OZ, gx / l, gz / l]); } return out; });
     },
-    /** 最短路：回傳世界座標的一串點；走不到就回傳 null */
-    route(ax, az, bx, bz) {
-      const S = 2, M = Math.floor((N - 1) / S) + 1, id = (x, z) => clamp(Math.round((z - OZ + half) / (CELL * S)), 0, M - 1) * M + clamp(Math.round((x - OX + half) / (CELL * S)), 0, M - 1), open = k => { const i = k % M, j = (k - i) / M; if (D[j * S * N + i * S] > -.6) return false; const x = i * S * CELL - half + OX, z = j * S * CELL - half + OZ; return !blocks.some(b => touch(b, x, z, .4)); };
-      const near = k => { if (open(k)) return k; for (let r = 1; r < 9; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const q = k + j * M + i; if (q >= 0 && q < M * M && open(q)) return q; } return -1; }, s = near(id(ax, az)), g = near(id(bx, bz)); if (s < 0 || g < 0) return null;
-      const from = new Int32Array(M * M).fill(-1), q = [g]; from[g] = g; for (let h = 0; h < q.length && from[s] < 0; h++) { const k = q[h], i = k % M, j = (k - i) / M; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = i + u, b = j + v, n = b * M + a; if (a < 0 || b < 0 || a >= M || b >= M || from[n] >= 0 || !open(n)) continue; if (u && v && (!open(j * M + a) || !open(b * M + i))) continue; from[n] = k; q.push(n); } }
-      if (from[s] < 0) return null; const out = []; for (let k = s; ; k = from[k]) { const i = k % M, j = (k - i) / M; out.push([i * S * CELL - half + OX, j * S * CELL - half + OZ]); if (k === g) break; } return out;
+    /** 以 (bx, bz) 為終點鋪好流場，回傳「從某點走過去」的函式；路障有變動就要重鋪 */
+    flow(bx, bz) {
+      const S = 2, M = Math.floor((N - 1) / S) + 1, id = (x, z) => clamp(Math.round((z - OZ + half) / (CELL * S)), 0, M - 1) * M + clamp(Math.round((x - OX + half) / (CELL * S)), 0, M - 1), pt = k => [(k % M) * S * CELL - half + OX, Math.floor(k / M) * S * CELL - half + OZ];
+      const free = new Uint8Array(M * M); for (let k = 0; k < M * M; k++) { const i = k % M, j = (k - i) / M; free[k] = D[j * S * N + i * S] > -.6 ? 0 : 1; }
+      for (const b of blocks) { if (b.off) continue; const R = b.yaw === undefined ? b.r + 1 : (b.w || 4) + 1, [c, d] = [id(b.x - R, b.z - R), id(b.x + R, b.z + R)]; for (let j = Math.floor(c / M); j <= Math.floor(d / M); j++) for (let i = c % M; i <= d % M; i++) { const k = j * M + i, [x, z] = pt(k); if (free[k] && touch(b, x, z, .4)) free[k] = 0; } }
+      const near = k => { if (free[k]) return k; for (let r = 1; r < 9; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const q = k + j * M + i; if (q >= 0 && q < M * M && free[q]) return q; } return -1; }, g = near(id(bx, bz)); if (g < 0) return () => null;
+      const from = new Int32Array(M * M).fill(-1), q = new Int32Array(M * M); let n = 1; q[0] = g; from[g] = g; for (let h = 0; h < n; h++) { const k = q[h], i = k % M, j = (k - i) / M; for (const [u, v] of STEP) { const a = i + u, b = j + v, t = b * M + a; if (a < 0 || b < 0 || a >= M || b >= M || from[t] >= 0 || !free[t] || (u && v && (!free[j * M + a] || !free[b * M + i]))) continue; from[t] = k; q[n++] = t; } }
+      return (ax, az) => { let k = near(id(ax, az)); if (k < 0 || from[k] < 0) return null; const out = []; for (; ; k = from[k]) { out.push(pt(k)); if (k === g) return out; } };
     },
+    /** 最短路：回傳世界座標的一串點；走不到就回傳 null */
+    route: (ax, az, bx, bz) => api.flow(bx, bz)(ax, az),
     // ── 走過的地方：4 公尺一格 ──
     seen: new Uint8Array(Math.ceil(half * 2 / 4) ** 2), W: Math.ceil(half * 2 / 4),
-    reveal(x, z, r = 13) { const W = api.W, u = (x - OX + half) / 4, v = (z - OZ + half) / 4, k = r / 4; let n = 0; for (let j = Math.max(0, Math.floor(v - k)); j <= Math.min(W - 1, Math.ceil(v + k)); j++) for (let i = Math.max(0, Math.floor(u - k)); i <= Math.min(W - 1, Math.ceil(u + k)); i++) if (Math.hypot(i + .5 - u, j + .5 - v) < k && !api.seen[j * W + i]) { api.seen[j * W + i] = 1; n++; } if (n) api.fresh = true; return n; },
+    reveal(x, z, r = 13) { const W = api.W, u = (x - OX + half) / 4, v = (z - OZ + half) / 4, k = r / 4; let n = 0; for (let j = Math.max(0, Math.floor(v - k)); j <= Math.min(W - 1, Math.ceil(v + k)); j++) for (let i = Math.max(0, Math.floor(u - k)); i <= Math.min(W - 1, Math.ceil(u + k)); i++) if (Math.hypot(i + .5 - u, j + .5 - v) < k && !api.seen[j * W + i]) { api.seen[j * W + i] = 1; n++; } if (n) mark(Math.floor(u - k), Math.floor(v - k), Math.ceil(u + k), Math.ceil(v + k)); return n; },
     known(x, z) { const W = api.W, i = Math.floor((x - OX + half) / 4), j = Math.floor((z - OZ + half) / 4); return i >= 0 && j >= 0 && i < W && j < W && !!api.seen[j * W + i]; },
     dump() { let s = ''; for (let i = 0; i < api.seen.length; i += 4) s += (api.seen[i] | api.seen[i + 1] << 1 | api.seen[i + 2] << 2 | api.seen[i + 3] << 3).toString(16); return s; },
-    load(s = '') { api.seen.fill(0); for (let i = 0; i < s.length; i++) { const v = parseInt(s[i], 16) || 0; for (let k = 0; k < 4; k++) if (i * 4 + k < api.seen.length) api.seen[i * 4 + k] = v >> k & 1; } api.fresh = true; },
-    /** 地圖底圖：路是亮的、牆是暗的，沒走過的地方留白。每公尺 k 像素 */
+    load(s = '') { api.seen.fill(0); for (let i = 0; i < s.length; i++) { const v = parseInt(s[i], 16) || 0; for (let k = 0; k < 4; k++) if (i * 4 + k < api.seen.length) api.seen[i * 4 + k] = v >> k & 1; } mark(0, 0, api.W, api.W); },
+    /** 地圖底圖：路是亮的、牆是暗的，沒走過的地方留白。每公尺 k 像素；draw() 只重畫剛走過的那一塊 */
     chart(k = 3, { path = [176, 168, 128], wet = null, wall = [58, 66, 42], edge = [228, 214, 164] } = {}) {
-      const S = Math.round(half * 2 * k); let base = null; const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = S;
+      const S = Math.round(half * 2 * k), cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = S; const im = g.createImageData(S, S), top = new Uint8Array(S * S);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const X = x / k - half, Z = y / k - half, d = at(X, Z), i = y * S + x, c = Math.abs(d) < .55 ? edge : d < 0 ? (wet?.(X + OX, Z + OZ) || path) : wall; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; top[i] = d > 5 ? 0 : 255; }
+      dirty = [0, 0, api.W, api.W];
       return { canvas: cv, size: S, k, draw() {
-        if (!base) { base = g.createImageData(S, S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const X = x / k - half, Z = y / k - half, d = at(X, Z), i = (y * S + x) * 4, c = Math.abs(d) < .55 ? edge : d < 0 ? (wet?.(X + OX, Z + OZ) || path) : wall; base.data[i] = c[0]; base.data[i + 1] = c[1]; base.data[i + 2] = c[2]; base.data[i + 3] = d > 5 ? 0 : 255; } }
-        if (!api.fresh) return cv; api.fresh = false; const im = new ImageData(new Uint8ClampedArray(base.data), S, S), W = api.W; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / k / 4 - .5, v = y / k / 4 - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = (p, q) => (p < 0 || q < 0 || p >= W || q >= W ? 0 : api.seen[q * W + p]), m = (s(i, j) * (1 - a) + s(i + 1, j) * a) * (1 - b) + (s(i, j + 1) * (1 - a) + s(i + 1, j + 1) * a) * b; im.data[(y * S + x) * 4 + 3] *= clamp((m - .3) * 2.6, 0, 1); } g.putImageData(im, 0, 0); return cv; } };
+        if (!dirty) return cv; const W = api.W, c = 4 * k, [i0, j0, i1, j1] = dirty, x0 = clamp(Math.floor((i0 - 1) * c), 0, S), y0 = clamp(Math.floor((j0 - 1) * c), 0, S), x1 = clamp(Math.ceil((i1 + 2) * c), 0, S), y1 = clamp(Math.ceil((j1 + 2) * c), 0, S), s = (p, q) => (p < 0 || q < 0 || p >= W || q >= W ? 0 : api.seen[q * W + p]); dirty = null; if (x1 <= x0 || y1 <= y0) return cv;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const u = x / c - .5, v = y / c - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, m = (s(i, j) * (1 - a) + s(i + 1, j) * a) * (1 - b) + (s(i, j + 1) * (1 - a) + s(i + 1, j + 1) * a) * b; im.data[(y * S + x) * 4 + 3] = top[y * S + x] * clamp((m - .3) * 2.6, 0, 1); }
+        g.putImageData(im, 0, 0, x0, y0, x1 - x0, y1 - y0); return cv; } };
     },
   }; return api;
 }

@@ -2,7 +2,7 @@
 // 牆分兩層：裡層是連續的土堤與根牆，擋住視線；外層是一叢叢粗根，順著牆的走向擺。版面與地勢在 mazeplan.js。
 // 全部進 world.js 的同一組收集器，在濕木林時整區不畫。ai_assisted: true，human_reviewed: false。
 import * as THREE from 'three';
-import { maze, mazeHeight, DENS, CAMP, CURTAINS, PATROLS } from './mazeplan.js';
+import { maze, mazeHeight, DENS, CAMP, CURTAINS, PATROLS, CACHES, LOST } from './mazeplan.js';
 import { box, packed, tileGeo } from './batch.js';
 import { dice, spline, ART, Leaves } from './flora.js';
 import { C5, C8, C12, sheet, pipe, pole, rope, pebble, lathe, tone } from './kit.js';
@@ -88,5 +88,16 @@ export function buildRootmaze(ctx) {
     const lean = [1.12, 2.5, .15], base = [sx, sh + .72, sz]; B.add('bone', g, base, { rot: lean, scale: [1.12, 1.12, 1.12], color: 0xcdb48e, wrap: 0, tiny: false }); B.add('bone', inner, base, { rot: lean, scale: [1.12, 1.12, 1.12], color: 0xd8a88c, wrap: 0, cast: false, tiny: false });
     for (let i = 0; i < 16; i++) { const a = R() * TAU, d = 1.3 + R() * .9; B.add('crystal', pebble, [sx + Math.cos(a) * d, y(sx + Math.cos(a) * d, sz + Math.sin(a) * d) + .03, sz + Math.sin(a) * d], { scale: [.07 + R() * .1, .06, .08], color: 0xf4efe2, tiny: true, cast: false }); } for (let i = 0; i < 5; i++) { const a = R() * TAU; grow('fern', sx + Math.cos(a) * 1.7, y(sx + Math.cos(a) * 1.7, sz + Math.sin(a) * 1.7) - .04, sz + Math.sin(a) * 1.7, R() * TAU, .5 + R() * .3); } M.blocks.push({ x: sx, z: sz, r: 1.6 }); CAMP.shell = { x: sx, z: sz };
   }
-  void solids; void C5; void C12; void rope; void tone; return { curtains };
+  // ── 死路盡頭：鹽燈照著的補給箱；測繪隊散落的行李 ──
+  for (const c of CACHES) { const a = R() * TAU, h = y(c.x, c.z); put(kit.crate, c.x, h, c.z, a, 1, 16); put(kit.saltlamp, c.x + .02, h + .66, c.z, a, .8, 12); lamps.push([c.x, h + 1.3, c.z, 'warm', .8]); M.blocks.push({ x: c.x, z: c.z, r: .5 }); for (let i = 0; i < 3; i++) grow('fern', c.x + Math.cos(a + i * 2) * 1.2, y(c.x, c.z) - .04, c.z + Math.sin(a + i * 2) * 1.2, R() * TAU, .5 + R() * .3); }
+  for (const c of LOST) { const a = R() * TAU, h = y(c.x, c.z); put(kit.bundle, c.x, h, c.z, a, 1.1, 14); put(kit.mat, c.x + Math.cos(a) * 1.2, h + .02, c.z + Math.sin(a) * 1.2, a + .6, .9, 10); torch(c.x - Math.cos(a) * 1.6, c.z - Math.sin(a) * 1.6); for (let i = 0; i < 4; i++) B.add('bone', bone, [c.x + (R() - .5) * 2, h + .05, c.z + (R() - .5) * 2], { scale: [1, .35 + R() * .3, 1], rot: [Q, 0, R() * 6], color: 0xcabf98, tiny: true }); }
+
+  // ── 鐵閘後面的根塞：王還在時堵住王沼，只留一個黑洞通往迷根林；王倒下後就退開 ──
+  const plug = new THREE.Object3D(); plug.position.set(0, 0, -166.6); ctx.scene.add(plug); { const bit = (p, x, Y, z, ry, s) => { const n = new THREE.Object3D(); n.position.set(x, Y, z); n.rotation.y = ry; n.scale.setScalar(s); plug.add(n); moving(p, n, { near: 34, max: 150 }); };
+    const hole = B.prefab(b => { b.add('plain', sheet(14, 6, (u, v) => { const a = u * TAU, d = v * v; return [Math.sin(a) * 2.9 * v, 1 + Math.cos(a) * (Math.cos(a) > 0 ? 2.6 : 3.2) * v, .9 - d * .7, 0, 0, .25 + v * .75]; }, true), [0, 0, 0], { color: 0x050705, cast: false, wrap: 0, tiny: false }); });
+    for (const [z, ry] of [[1, Math.PI], [-1, 0]]) { bit(ARCH, 0, 0, z * .7, ry, 1); bit(hole, 0, 0, z * .35, ry, 1); [[-4.3, -.2, 1.15], [4.3, -.2, 1.15], [-3.7, 2.6, 1], [3.7, 2.6, 1.04], [-1.25, 3.3, .94], [1.3, 3.4, .96], [0, 4.6, 1]].forEach(([x, Y, s], i) => bit(CLUMP[(i + (z > 0 ? 0 : 3)) % 6], x, Y, z * (.5 - Math.abs(x) * .05), ry + (i % 3 - 1) * .16, s)); } }
+
+  // ── 巡邏隊長背上的旗：隔著霧也認得出來 ──
+  const flag = B.prefab(b => { b.add('wood', C8, [0, .55, -.05], { scale: [.028, 2.3, .028], rot: [.08, 0, 0], color: 0x7a6844 }); b.add('wood', C8, [0, 1.62, -.13], { scale: [.02, .72, .02], rot: [0, 0, Q], color: 0x7a6844 }); b.add('cloth', new THREE.PlaneGeometry(.66, 1.05, 3, 6), [0, 1.1, -.15], { color: 0x9a3322, free: (X, Y) => clamp((1.62 - Y) * .28, 0, .3) }); b.add('cloth', new THREE.PlaneGeometry(.66, .12, 3, 1), [0, 1.5, -.162], { color: 0xd8b45c, free: () => .02 }); b.add('bone', pebble, [0, 1.76, -.14], { scale: [.09, .12, .09], color: 0xe6dcc0 }); });
+  void solids; void C5; void C12; void rope; void tone; return { curtains, plug, flag };
 }

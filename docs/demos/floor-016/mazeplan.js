@@ -32,6 +32,9 @@ export const CAMP = { ...maze.room('camp'), r: 8.6 };
 /** 藤幕擋住的近路：揮劍砍開就能穿過去 */
 export const CURTAINS = [['c', 'd', .52], ['j', 'l', .5], ['q', 'den3', .42], ['r', 'den5', .5], ['n', 'den1', .5]].map(([a, b, t]) => { const l = maze.lines.find(q => q.a === a && q.b === b).pts, i = Math.min(l.length - 2, Math.floor(t * (l.length - 1))), [x0, z0] = l[i], [x1, z1] = l[i + 1], [x, z] = W((x0 + x1) / 2, (z0 + z1) / 2); return { id: `${a}-${b}`, x, z, yaw: Math.atan2(x1 - x0, z1 - z0), off: false }; });
 export const PATROLS = ['p1', 'p2', 'p3', 'p4', 'p5'].map(id => ({ id, ...maze.room(id) }));
+/** 死路盡頭：前人留下的補給箱（點著鹽燈），以及失蹤測繪隊的東西 */
+export const CACHES = ['x1', 'x5', 'x10', 'x12', 'x13'].map(id => ({ id, ...maze.room(id) }));
+export const LOST = ['x2', 'x4', 'x7', 'x11'].map(id => ({ id, ...maze.room(id) }));
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 /** 地勢：路面是及踝的積水與泥，牆腳往上堆成土堤，巡邏據點微微隆起，水潭後半深過人頂 */
