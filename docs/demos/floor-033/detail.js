@@ -1,6 +1,7 @@
-// 環境細節：高度圖、地面細節貼圖、隨風擺動的草、深淺與泡沫水面、轉移門漩渦。
+// 環境細節：高度圖、隨風擺動的草、轉移門漩渦。
 // 都是在既有材質上插入著色器片段，保留 three.js 的光影與霧。
 import * as THREE from 'three';
+import { lampLit } from './glow.js';
 
 const loader = new THREE.TextureLoader();
 const tex = (n, srgb) => { const t = loader.load(new URL(`./assets/${n}.webp`, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -12,25 +13,6 @@ export function heightMap(geo, seg, size, mask = () => 1) {
   for (let i = 0; i < n * n; i++) { d[i * 4] = h(p.getY(i)); d[i * 4 + 1] = h(mask(p.getX(i), p.getZ(i))); d[i * 4 + 3] = h(1); }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return { t, glsl: `vec4 landAt(vec2 w){ return texture2D(uLand, (w / ${size.toFixed(1)} + .5) * ${(seg / n).toFixed(6)} + ${(.5 / n).toFixed(6)}); }` };
-}
-const WORLD_V = q => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
-
-/** 地面：兩種尺度交錯取樣避免看出重複，近水處變暗變亮面 */
-export function groundMaterial({ scale = .22, tint = 1, wet = false, bump = 1, rough = .92 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough }), d = tex('ground', true), n = tex('ground-nor');
-  m.onBeforeCompile = q => {
-    Object.assign(q.uniforms, { uD: { value: d }, uN: { value: n }, uNoise: { value: noise() } }); WORLD_V(q);
-    q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWp; uniform sampler2D uD, uN, uNoise; float gMix, gWet; vec2 gA, gB;`)
-      .replace('#include <color_fragment>', `
-      gA = vWp.xz * ${scale.toFixed(3)}; gB = mat2(.8, -.6, .6, .8) * vWp.xz * ${(scale * .61).toFixed(3)} + .37; float big = texture2D(uNoise, vWp.xz * .012).g; gMix = smoothstep(.42, .6, big);
-      vec3 dd = mix(texture2D(uD, gA).rgb, texture2D(uD, gB).rgb, gMix); float far = smoothstep(18., 70., length(vWp - cameraPosition));
-      dd = mix(dd, dd * (.7 + .6 * texture2D(uNoise, vWp.xz * .05).g), .8); gWet = ${wet ? 'smoothstep(.34, -.05, vWp.y + (big - .5) * .5)' : '0.'};
-      diffuseColor.rgb = dd * mix(vec3(1.), vColor * ${(2.4 * tint).toFixed(2)}, ${wet ? '.62' : '.5'}); diffuseColor.rgb *= 1. - gWet * .5;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, gWet);')
-      .replace('#include <normal_fragment_maps>', `vec2 gn = mix(texture2D(uN, gA).xy, (texture2D(uN, gB).xy - .5) * mat2(.8, -.6, .6, .8) + .5, gMix) * 2. - 1.; gn *= ${bump.toFixed(2)} * (1. - gWet * .45) * (1. - .7 * smoothstep(14., 60., length(vWp - cameraPosition)));
-      normal = normalize(normal + (viewMatrix * vec4(gn.x, 0., gn.y, 0.)).xyz);`);
-  }; return m;
 }
 
 /** 草：以鏡頭為中心循環鋪設，高度與疏密查高度圖。一次繪製 */
@@ -53,34 +35,9 @@ export function createGrass(scene, land, { size = 38, count = { high: 13000, med
     q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <color_fragment>', 'diffuseColor.rgb = vG;')
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
+  const mesh = new THREE.Mesh(g, lampLit(m)); mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
   return { mesh, setQuality(q) { g.instanceCount = count[q]; }, update(t, cam, player, wind) { U.uT.value = t; U.uWind.value = wind; U.uC.value.set(cam.x, cam.z); if (player) U.uP.value.copy(player); } };
 }
-
-/** 水面：依水深由透到濃，岸邊泡沫與浮萍，下雨時有雨點漣漪 */
-export function waterMaterial(land, ripple, { deep = 0x0d1f19, shallow = 0x4a5a3a, scum = 0x55702a } = {}) {
-  const U = { uLand: { value: land.t }, uNoise: { value: noise() }, uRip: { value: ripple }, uT: { value: 0 }, uRain: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShal: { value: new THREE.Color(shallow) }, uScum: { value: new THREE.Color(scum) } };
-  const m = new THREE.MeshStandardMaterial({ roughness: .09, metalness: 0, transparent: true, envMapIntensity: .62 }); m.userData.u = U;
-  m.onBeforeCompile = q => {
-    Object.assign(q.uniforms, U); WORLD_V(q); q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWp; uniform sampler2D uLand, uNoise, uRip; uniform float uT, uRain; uniform vec3 uDeep, uShal, uScum; float wFoam, wScum, wDep; ${land.glsl}
-      vec2 rn(vec2 u){ return texture2D(uRip, u).xy * 2. - 1.; }
-      vec2 drops(vec2 p, float s){ vec2 c = floor(p), f = fract(p) - .5; float h = fract(sin(dot(c, vec2(127.1, 311.7)) + s) * 43758.5), k = fract(uT * .9 + h); vec2 o = f - (vec2(fract(h * 7.3), fract(h * 13.7)) - .5) * .4; float d = length(o), r = k * .42; return o / (d + .01) * sin((d - r) * 46.) * exp(-pow(abs(d - r) * 14., 2.)) * (1. - k); }`)
-      .replace('#include <color_fragment>', `
-      vec2 w = vWp.xz; wDep = max(0., -landAt(w).r); float n1 = texture2D(uNoise, w * .035 + uT * .004).g, n2 = texture2D(uNoise, w * .17 - uT * .008).g, n3 = texture2D(uNoise, w * .62 + uT * vec2(.012, -.009)).g;
-      float shore = wDep + (n2 - .5) * .13; wFoam = smoothstep(.13, .015, shore) * smoothstep(.42, .62, n3 + .16 * sin(uT * .9 + n1 * 14.)); wFoam = max(wFoam, smoothstep(.022, 0., abs(shore - .19 - .025 * sin(uT * .8 + n1 * 20.))) * smoothstep(.48, .64, n3) * .4);
-      wScum = smoothstep(.57, .72, n1 + (n2 - .5) * .3) * smoothstep(.4, .52, n3 + (n1 - .5) * .7) * (.55 + .45 * smoothstep(.35, .5, texture2D(uNoise, w * 3.1).g)) * smoothstep(2.9, 1.2, wDep) * smoothstep(.02, .2, wDep);
-      vec3 wc = mix(uShal, uDeep, 1. - exp(-wDep * 1.35)); float wa = mix(.34, .95, 1. - exp(-wDep * 1.9)); wc = mix(wc, uScum * (.55 + n3 * .8), wScum * .92); wc = mix(wc, vec3(.8, .86, .78), wFoam * .8);
-      diffuseColor = vec4(wc, max(max(wa, wScum), wFoam * .9) * smoothstep(0., .04, wDep));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .85, max(wScum, wFoam));')
-      .replace('#include <normal_fragment_maps>', `float wd = length(vWp - cameraPosition), wf = 1. / (1. + wd * .035);
-      vec2 wn = rn(vWp.xz * .021 + uT * vec2(.009, .006)) * .6 + rn(vWp.zx * .058 - uT * vec2(.013, .009)) * .4 + rn(vWp.xz * .13 + uT * vec2(-.019, .023)) * .18; wn *= (.085 + uRain * .12) * wf; if (uRain > .01) wn += (drops(vWp.xz * 1.6, 1.) + drops(vWp.xz * 2.7 + 5., 7.)) * .5 * uRain * smoothstep(26., 6., wd); wn *= 1. - wScum * .7;
-      normal = normalize((viewMatrix * vec4(wn.x, 1., wn.y, 0.)).xyz);`);
-  }; return m;
-}
-
-/** 灰階表面貼圖（木板、樹皮、茅草、鏽鐵），顏色交給頂點色，同一張兼作凹凸 */
-export function surface(name, { gain = 1.25, bump = 2.2, ...o } = {}) { const t = tex(name); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: bump, color: new THREE.Color(gain, gain, gain), vertexColors: true, roughness: .86, ...o }); }
 
 /** 轉移門：向中心收束的漩渦，邊緣破碎發亮 */
 export function portalMesh(r, color = 0x59b8ff) {
@@ -92,39 +49,4 @@ export function portalMesh(r, color = 0x59b8ff) {
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }` })); m.renderOrder = 4; m.userData.tick = t => { u.uT.value = t; }; return m;
-}
-
-/** 風化：大面積斑駁、朝上的面積沙、靠地面的牆腳染上沙色。套在既有材質上 */
-export function weather(m, { sand = .7, grime = .35, foot = 1.4, warm = 0 } = {}) {
-  const was = m.onBeforeCompile; m.onBeforeCompile = (q, r) => {
-    was?.call(m, q, r); q.uniforms.uNz = { value: noise() }; if (!q.vertexShader.includes('vWq')) q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWq;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWq = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWq; uniform sampler2D uNz;').replace('#include <color_fragment>', `#include <color_fragment>
-      { diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.35, .5, .15)) * vec3(1.4, .97, .55), ${warm.toFixed(2)}); vec2 wa = vec2(vWq.x + vWq.z * .73, vWq.y); float n1 = texture2D(uNz, wa * .045).g, n2 = texture2D(uNz, wa * vec2(.31, .12)).g; diffuseColor.rgb *= 1. + (n1 - .5) * ${(grime * 1.6).toFixed(2)} + (n2 - .5) * ${grime.toFixed(2)};
-      float up = inverseTransformDirection(vNormal / max(length(vNormal), 1e-5), viewMatrix).y, s = smoothstep(.45, .95, up + (n2 - .5) * .7) + smoothstep(${foot.toFixed(2)}, 0., vWq.y + (n1 - .5) * 2.) * .55; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60, .37, .18) * (.75 + n2 * .5), clamp(s, 0., 1.) * ${sand.toFixed(2)}); }`);
-  }; m.customProgramCacheKey = () => `w${sand}/${grime}/${foot}/${warm}`; return m;
-}
-/** 砂岩：水平層理、裂隙與風蝕凹凸；band 為層理強度，骨頭與仙人掌也用它，只是層理為 0 */
-export function strata({ band = 1, bump = 1, rough = .95, freq = 1, tone = 1 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough });
-  m.onBeforeCompile = q => {
-    q.uniforms.uNz = { value: noise() }; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWq, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWq = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = mat3(modelMatrix) * objectNormal;');
-    q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWq, vWn; uniform sampler2D uNz; float hR;
-      float tri(vec3 p, vec3 w, float b){ return texture2D(uNz, p.zy, b).g * w.x + texture2D(uNz, p.xz, b).g * w.y + texture2D(uNz, p.xy, b).g * w.z; } // b：取較模糊的層級，凹凸才不會變成雜點`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 rw = pow(abs((vWn / max(length(vWn), 1e-5))), vec3(4.)); rw /= max(rw.x + rw.y + rw.z, 1e-5); vec3 P = vWq * ${freq.toFixed(2)}; float a1 = tri(P * .035, rw, 2.), a2 = tri(P * .17, rw, 3.), a3 = tri(P * .71, rw, 1.5), h2 = tri(P * .17, rw, 4.5), yy = P.y + (a1 - .5) * 5.;
-      float l1 = texture2D(uNz, vec2(.31, yy * .045), 2.).g, l2 = texture2D(uNz, vec2(.77, yy * .21), 3.).g, side = 1. - rw.y; float bands = ((l1 - .5) * 1.5 + (l2 - .5) * .9) * ${band.toFixed(2)} * side;
-      float crack = smoothstep(.1, .0, abs(a2 - .5)) * smoothstep(.4, .65, a1) * .5; hR = h2 * 1.6 + bands * .45;
-      diffuseColor.rgb *= clamp(1. + bands * .75 + ((a2 - .5) * .5 + (a3 - .5) * .16) * ${tone.toFixed(2)} - crack * .5 * ${tone.toFixed(2)}, .35, 1.7); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1., .82), clamp(bands, 0., 1.));
-      { float up = (vWn / max(length(vWn), 1e-5)).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .39, .19), ${(band ? .75 : .25).toFixed(2)} * smoothstep(.55, .95, up + (a2 - .5) * .5)); }`)
-      .replace('#include <normal_fragment_maps>', `{ float fade = 1. - smoothstep(12., 70., length(vWq - cameraPosition)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec2 dh = vec2(dFdx(hR), dFdy(hR)) * ${(bump * .3 / freq).toFixed(3)} * fade; vec3 gd = sign(det) * (dh.x * r1 + dh.y * r2); vec3 nn = abs(det) * normal - gd; float nl = dot(nn, nn); if (nl > 1e-20) normal = nn * inversesqrt(nl); }`);
-  }; m.customProgramCacheKey = () => `s${band}/${bump}/${freq}/${tone}`; return m;
-}
-/** 布料：隨風擺動，固定邊由頂點色的 G/B 以外的 uv.y 決定（0 為固定端） */
-export function clothMaterial() {
-  const U = { uT: { value: 0 }, uWind: { value: .5 } }, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide });
-  m.onBeforeCompile = q => { Object.assign(q.uniforms, U, { uNz: { value: noise() } }); q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFree; uniform float uT, uWind; varying vec2 vCl;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vCl = vec2(position.x + position.z, position.y); { float w = aFree * (.35 + uWind); transformed.x += (sin(uT * 2.3 + position.y * 1.7 + position.z) * .16 + .22 * uWind) * w; transformed.z += sin(uT * 3.1 + position.x * 1.3 + position.y * 2.1) * .14 * w; }`);
-    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCl; uniform sampler2D uNz;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float n = texture2D(uNz, vCl * .4).g, f = texture2D(uNz, vCl * 5.).g; diffuseColor.rgb *= .72 + n * .5 + (f - .5) * .18; }'); };
-  m.userData.tick = (t, w) => { U.uT.value = t; U.uWind.value = w; }; return m;
 }

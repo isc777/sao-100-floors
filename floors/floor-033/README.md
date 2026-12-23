@@ -66,6 +66,8 @@ human_reviewed: false
 - [伊萊・柯特](./npcs/npc-eli-cote.md)：鎮醫，解毒劑的唯一來源。
 - [布蘭特・沉岩](./npcs/npc-brandt-deeprock.md)：礦坑工匠，正在敲完別人留下的劍。
 
+鎮上居民與日常活動（滿杯大賽、飛刃快手賽、正午拔刃、馬欄）見 [`daily-life.md`](./daily-life.md)。
+
 ## 4. 怪物生態與守層 Boss（Ecosystem & Floor Boss）
 
 | 生物 | 等級 | 習性 | 對應方式 |
@@ -88,5 +90,6 @@ human_reviewed: false
 - [x] 3D 試玩版：小鎮、荒漠、礦坑、廢都、主線與 Boss 三階段
 - [ ] 層主確認名稱與擴寫設定
 - [ ] 《沉岩》三段採礦考驗實作
-- [ ] 店家買賣、旅店與室內場景
+- [x] 乾井酒館室內、鎮民作息、三項日常比賽
+- [ ] 店家買賣、旅店與其他室內場景
 - [ ] 真人試玩後調整難度

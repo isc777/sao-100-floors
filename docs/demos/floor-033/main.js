@@ -11,9 +11,16 @@ import { createTouchHud } from '../../shared/aincrad-hud/hud.js';
 import { openSave } from '../../shared/aincrad-save/save.js';
 import { hpMax } from '../../shared/stats/stats-core.js';
 import { buildWorld, height } from './world.js';
+import { shadowLayer, shadowBody, createPools, stats } from './batch.js';
+import { setAniso } from './surface.js';
+import { lampLit, firstEnv } from './glow.js';
 import { createWasp, createCrawler, createScorpion } from './creatures.js';
-import { createTownsfolk } from './townsfolk.js';
-import { setDetail } from './sculpted.js';
+import { createTownsfolk, createFolk } from './townsfolk.js';
+import { createLife, PEOPLE } from './life.js';
+import { createStage } from './stage.js';
+import { createReach } from './reach.js';
+import { createBeer } from './beer.js';
+import { createTargets, createRange, createDuel } from './range.js';
 import { createSound } from './sound.js';
 import { LANG, tr, ZONES, SPAWN, TOWN, ARENA, NPCS, LINES, QUEST, MOBS, MOB_DEF, MOVES, BOSS, inTown } from './data.js';
 
@@ -29,28 +36,30 @@ const persist = () => write(KEY, save);
 // ── 渲染 ──
 const touch = matchMedia('(pointer:coarse)').matches; if (touch) document.body.classList.add('touch');
 const canvas = $('scene'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; shadowLayer(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .1, 1400);
 const sun = new THREE.DirectionalLight(0xfff0d8, 3), hemi = new THREE.HemisphereLight(0xd8e4f0, 0xb98a5a, 1);
 sun.castShadow = true; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 260 });
 scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xe0bd8c, .0032);
-const TIERS = { high: [1.55, 2048, 'high'], medium: [1.25, 2048, 'medium'], low: [.85, 1024, 'mobile'] };
-let sky = null; let autoTier = touch ? 'low' : 'medium', slowT = 0; const tier = () => (TIERS[prefs.quality] ? prefs.quality : autoTier);
+const TIERS = { high: [1.55, 2048, 'high', 8, 1], medium: [1.25, 2048, 'medium', 4, .8], low: [.85, 1024, 'mobile', 1, .55] }; // 像素密度、陰影、天空、斜看取樣、精細距離
+let sky = null; let autoTier = touch ? 'low' : 'medium', slowT = 0, stall = 0; const tier = () => (TIERS[prefs.quality] ? prefs.quality : autoTier);
 /** 自動畫質：連續約 5 秒低於 30 幀就降為低畫質（關後製、減草與粒子） */
-function watchSpeed(raw) { if (DEV || autoTier === 'low' || TIERS[prefs.quality] || document.hidden || raw > .5) return; slowT = raw > .034 ? slowT + raw : Math.max(0, slowT - raw * 2); if (slowT > 5) { autoTier = 'low'; applyQuality(); } }
-function applyQuality() { vfx.setQuality(tier()); world.setQuality(tier()); const [dpr, sh, sq] = TIERS[tier()]; renderer.setPixelRatio(Math.min(devicePixelRatio, dpr)); if (sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } sky?.setQuality(sq); resize(); }
+function watchSpeed(raw) { if (DEV || autoTier === 'low' || TIERS[prefs.quality] || document.hidden) return; if (raw > .5) { if (++stall < 5) return; } else stall = 0; // 偶爾一次卡頓不算，連續才降畫質
+  slowT = raw > .034 ? slowT + raw : Math.max(0, slowT - raw * 2); if (slowT > 5) { autoTier = 'low'; applyQuality(); } }
+function applyQuality() { vfx.setQuality(tier()); world.setQuality(tier()); const [dpr, sh, sq, an, near] = TIERS[tier()]; setAniso(DEV ? +(Q.get('aniso') || 1) : an); stats.lod = near; renderer.setPixelRatio(Math.min(devicePixelRatio, dpr)); if (sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } sky?.setQuality(sq); resize(); }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
 // ── 狀態 ──
 const HP = hpMax(48), sound = createSound(), clock = new AincradClock(), world = buildWorld(scene);
-const P = { pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z), yaw: Math.PI, hp: HP, speed: 0, phase: 0, air: 0, vy: 0, act: 0, busy: '', combo: 0, comboT: 0, inv: 0, parry: 0, dodge: 0, counter: 0, lunge: 0, lungeT: 0, trail: 0, trailCol: 0, step: null, bank: 0, dir: new THREE.Vector3(), poison: 0, crystals: 3, dead: false, combat: 0, sprint: false };
-/** 腳下高度：沙地，或街屋前的木棧道 */
-const floorAt = (x, z) => height(x, z) + (Math.abs(x) > 10.5 && Math.abs(x) < 13.6 && z > 47 && z < 111 ? .32 : 0);
+const P = { pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z), yaw: Math.PI, hp: HP, speed: 0, phase: 0, air: 0, vy: 0, act: 0, busy: '', combo: 0, comboT: 0, inv: 0, parry: 0, dodge: 0, counter: 0, lunge: 0, lungeT: 0, trail: 0, trailCol: 0, step: null, bank: 0, dir: new THREE.Vector3(), poison: 0, crystals: 3, ground: 0, lift: 0, dead: false, combat: 0, sprint: false };
+/** 腳下高度：沙地、棧道、台階與酒館樓上；y 是目前站的高度，只踩得上半步以內的面 */
+const floorAt = (x, z, y = P.ground) => world.floorAt(x, z, y);
 const cam = { yaw: Math.PI, pitch: .2, dist: touch ? 7.2 : 6.2, shake: 0 }; cam.yaw = 0;
 const input = { f: 0, b: 0, l: 0, r: 0, charge: 0 };
 let running = false, paused = true, talking = null, T = 0, zone = null, lock = null, avatar = null, playerId = 'KIRITO', target = null, ended = false;
-const mobs = [], npcs = [], fx = [];
+let game = null, life = null, reach = null, targets = null, sitting = null, snapCam = false; const stage = createStage({ L, touch, reduce: () => prefs.reduce });
+const mobs = [], npcs = [], fx = [], pools = createPools(scene);
 
 const toast = (() => { let h; return s => { const e = $('toast'); e.textContent = s; e.classList.add('on'); clearTimeout(h); h = setTimeout(() => e.classList.remove('on'), 2600); }; })();
 function label(cls = '') { const e = document.createElement('div'); e.className = cls; $('labels').append(e); return e; }
@@ -82,12 +91,52 @@ function talk(n) {
   let i = 0; const s = save.step;
   if (n.id === 'maren') { i = [0, 1, 2, 3, 4, 5, 5][s]; if (s === 0) advance(1); else if (s === 5) { advance(6); sound.play('win'); } }
   if (n.id === 'eli') { if (s < 2) i = 0; else if (s === 2) { i = 1; save.antidote = 3; advance(3); } else { i = 2; save.antidote = 3; P.crystals = 3; persist(); drawQuest(); } }
-  talking = n; stopInput(); $('talk-name').textContent = `${tr(n.name)}・${tr(n.role)}`; $('talk-line').textContent = tr(LINES[n.id][i]); $('talk-ok').textContent = L('知道了', 'Got it'); $('talk').hidden = false; $('talk-ok').focus({ preventScroll: true }); n.turn = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  n.turn = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z); say(n, `${tr(n.name)}・${tr(n.role)}`, tr(LINES[n.id][i]), n.id === 'maren' && s !== 0 && s !== 5 ? [[L('來一場正午拔刃', 'High noon draw'), () => play(createDuel)]] : []);
 }
-$('talk-ok').onclick = () => { talking = null; $('talk').hidden = true; canvas.focus({ preventScroll: true }); };
+/** 對話框；choices 為 [[按鈕文字, 函式]]，放在「知道了」前面 */
+function say(who, name, line, choices = [], ok = L('知道了', 'Got it')) {
+  talking = who; stopInput(); $('talk-name').textContent = name; $('talk-line').textContent = line; $('talk-row').querySelectorAll('.pick').forEach(b => b.remove());
+  for (const [text, fn] of choices) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = text; b.onclick = () => { hush(); fn(); }; $('talk-ok').before(b); }
+  $('talk-ok').className = choices.length ? 'alt' : ''; $('talk-ok').textContent = ok; $('talk').hidden = false; document.body.classList.add('talking'); ($('talk-row').querySelector('.pick') || $('talk-ok')).focus({ preventScroll: true });
+}
+function hush() { document.body.classList.remove('talking'); talking = null; $('talk').hidden = true; canvas.focus({ preventScroll: true }); }
+$('talk-ok').onclick = hush;
+
+// ── 日常活動 ──
+const HOUSE = { beer: [[L('朵特', 'Dot'), 271], [L('漢克', 'Hank'), 262], [L('布蘭特', 'Brandt'), 255], [L('賽拉斯', 'Silas'), 240]], range: [[L('瑪倫', 'Maren'), 5000], [L('朵特', 'Dot'), 4180], [L('賽拉斯', 'Silas'), 2900], [L('伊萊', 'Eli'), 2150]] };
+/** 酒館黑板與投擲場記分牌 */
+function boards() { for (const [id, cell, zh, en, foot] of [['beer', 'chalk', '滿杯大賽', 'Brimfull Contest', L('報名找歐文，仙人掌麥泡不含酒精', 'Ask Owen. No alcohol in it')], ['range', 'score', '飛刃快手賽', 'Quick Hands', L('先看旗，再出手', 'Read the flag first')]]) { const me = save.best?.[id], rows = [...HOUSE[id], ...(me ? [[playerId, me, true]] : [])].sort((a, b) => b[1] - a[1]).slice(0, 5); world.signs.table(cell, L(zh, en), rows, foot); } }
+/** 記錄成績並付獎金；同一項比賽每個塔鐘日只付一次 */
+function record(id, v, col) {
+  const best = save.best ||= {}, paid = save.paid ||= {}, low = id === 'duel', better = v > 0 && (best[id] === undefined || (low ? v < best[id] : v > best[id])), day = clock.time.aincradDay, pay = paid[id] !== day; if (better) best[id] = v; if (pay) { paid[id] = day; purse(col); } persist(); boards();
+  return { best: better, top: best[id] || 0, prize: pay ? L(`獎金 ${col} 珂爾`, `Prize: ${col} Col`) : L('今天的獎金領過了，成績照記', 'Prize already paid today. The score still counts') };
+}
+async function purse(col) { if (DEV) return; try { const store = openSave({ floor: 33 }), st = await store.load(); if (st.status === 'ok' || st.status === 'empty') await store.patch(w => { w.enterFloor(); w.addCol(col); }); store.close(); } catch (e) { console.warn('[floor-033] 獎金未寫入共用存檔', e); } }
+/** 開始一場活動；結束一律走 quit() */
+function play(make, ...a) {
+  if (game || P.dead || boss.active || P.air > 0) return false; standUp(); stopInput(); lock = null; target = null; P.act = P.combat = 0; P.step = null; P.busy = ''; avatar.setForm?.('relaxed', { animate: false }); avatar.setEmote?.(null); const ev = make(HOOK, targets, ...a);
+  stage.cut(() => { game = ev; ev.begin(); snapCam = true; }).then(() => { if (game === ev) ev.ready?.(); }); return true;
+}
+function quit() { const ev = game; if (!ev || ev.closing) return; ev.closing = true; stage.cut(() => { ev.end(); stage.close(); game = null; reach.free(); P.pos.y = P.ground = floorAt(P.pos.x, P.pos.z, P.pos.y); cam.yaw = P.yaw + Math.PI; cam.pitch = .2; snapCam = true; canvas.focus({ preventScroll: true }); }); }
+const HOOK = { L, stage, world, scene, P, sound, vfx, after, quit, record, floorAt, get life() { return life; }, get reach() { return reach; }, get avatar() { return avatar; }, get npc() { return npcs[0]; }, cam: camera, player: P, snap() { snapCam = true; }, playerId: () => playerId,
+  /** 世界座標換成畫面像素；背後的點回傳 null */
+  project(p, dy = 0) { proj.copy(p).y += dy; proj.project(camera); return proj.z < 1 ? [(proj.x + 1) / 2 * innerWidth, (1 - proj.y) / 2 * innerHeight] : null; } };
+/** 頭上的短句 */
+let bubble = null; function chat(id) { const r = life.say(id); bubble?.e.remove(); const e = label('say'); e.innerHTML = '<b></b><span></span>'; e.firstChild.textContent = r.name; e.lastChild.textContent = r.text; bubble = { e, q: r.q }; sound.play('ui'); }
+function greet(t) {
+  if (t.id === 'owen') return say({ q: t.q }, L('歐文・乾井酒館老闆', 'Owen, saloon keeper'), L('今晚的滿杯大賽還缺一個人。倒得滿、滑得準、喝得快，三回合。', 'I am one short for the contest. Fill it, slide it, drink it. Three rounds.'), [[L('參加滿杯大賽', 'Join the contest'), () => play(createBeer)], [L('聊兩句', 'Just talking'), () => chat('owen')]], L('下次吧', 'Next time'));
+  if (t.id === 'lulu') return say({ q: t.q }, L('露露・琴師', 'Lulu, pianist'), tr(PEOPLE.lulu.lines[0]), [[L('快的', 'Fast'), () => { sound.tempo = 'fast'; life.folk.lulu.o.beat = 2.8; life.cheer(2); }], [L('慢的', 'Slow'), () => { sound.tempo = 'slow'; life.folk.lulu.o.beat = 1.6; }]], L('都好', 'Either'));
+  chat(t.id);
+}
+function yard() { say({}, L('投擲場', 'Throwing range'), L('檯上的刃隨你用。快手賽四十五秒，拔刃三戰兩勝，瑪倫聽見鐘聲就會走過來。', 'Take any blade on the counter. Quick Hands runs forty-five seconds. The draw is best of three; Maren walks over when she hears the bell.'), [[L('飛刃快手賽', 'Quick Hands'), () => play(createRange)], [L('正午拔刃', 'High noon draw'), () => play(createDuel)]], L('先看看', 'Just looking')); }
+/** 餵馬：伸手、低頭吃，記住這匹 */
+function feed(h) { if (P.act > 0) return false; face(h.pos.x + Math.sin(h.yaw) * .9, h.pos.z + Math.cos(h.yaw) * .9); P.act = 1.5; P.busy = 'item'; avatar.playAction('HandoverItem', { duration: 1.5 }); life.pet(h); const first = !(save.horses ||= []).includes(h.d.id); if (first) { save.horses.push(h.d.id); persist(); } after(.55, () => { sound.play('snort'); vfx.chips(h.pos.x + Math.sin(h.yaw) * 1.35, h.pos.y + 1.2, h.pos.z + Math.cos(h.yaw) * 1.35, 7, 0xd8b45c, .35); }); toast(first ? L(`${h.d.name.zh}把穀草吃了，鼻子在你手心蹭了一下。認得 ${save.horses.length}／${life.horses.length} 匹`, `${h.d.name.en} takes the hay and nudges your palm. ${save.horses.length}/${life.horses.length} horses know you`) : L(`${h.d.name.zh}認得你，先湊過來了`, `${h.d.name.en} knows you and leans in first`)); return true; }
+/** 坐下：椅子、高腳凳與長椅，一走動就站起來 */
+function sit(s) { sitting = s; stopInput(); P.pos.set(s.p.x, s.p.y, s.p.z); P.yaw = s.yaw; P.speed = 0; avatar.setEmote('SitBench', { fadeIn: .25 }); toast(L('坐下歇一會兒，走動就會起身', 'You take a seat. Move to stand up')); return true; }
+function standUp() { if (!sitting) return; const s = sitting; sitting = null; avatar.setEmote(null, { fadeIn: .2 }); P.pos.x += Math.sin(s.yaw) * .3; P.pos.z += Math.cos(s.yaw) * .3; }
 function interact() {
   if (talking || P.dead || !target) return false;
-  if (target.kind === 'npc') talk(target.o);
+  if (target.kind === 'npc') talk(target.o); else if (target.kind === 'folk') greet(target); else if (target.kind === 'horse') return feed(target.h); else if (target.kind === 'range') yard(); else if (target.kind === 'seat') return sit(target.o);
   else { const b = target.o; b.ring(); sound.play('bell'); cam.shake = .25; if (!save.bells.includes(b.id)) { save.bells.push(b.id); persist(); } drawQuest(); if (save.bells.length === 3 && save.step === 3) advance(4); else toast(L(`${b.name.zh}的震動沿著沙地傳向北方`, `The ${b.name.en} shakes the sand to the north`)); }
   return true;
 }
@@ -95,14 +144,19 @@ function findTarget() {
   target = null; let best = 3.4;
   for (const n of npcs) { const d = n.pos.distanceTo(P.pos); if (d < best) { best = d; target = { kind: 'npc', o: n, text: L('和 ', 'Talk to ') + tr(n.name) + L(' 交談', '') }; } }
   for (const b of world.bells) { const d = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (d < best + .4 && !b.rung) { if (save.step !== 3) continue; best = d; target = { kind: 'bell', o: b, text: L('敲響', 'Ring the ') + tr(b.name) }; } }
-  const on = !!target && !talking; $('prompt').hidden = !on || touch; if (on) $('prompt').textContent = `[E] ${target.text}`;
+  if (!target && life && !sitting) {
+    const n = life.near(2.5); if (n?.kind === 'folk') target = { ...n, o: n, text: n.id === 'owen' ? L('找歐文報名', 'Ask Owen') : L('和', 'Talk to ') + tr(PEOPLE[n.id].name) + L('說話', '') }; else if (n) target = { ...n, o: n, text: L('餵', 'Feed ') + tr(n.h.d.name) };
+    const R = world.spots.range.stand; if (Math.hypot(R.x - P.pos.x, (R.z - P.pos.z) * .4) < 2) target = { kind: 'range', o: { id: 'range' }, text: L('投擲場', 'Throwing range') };
+    if (!target && P.speed < 3) { let d0 = 1; for (const q of world.spots.rest) { const d = Math.hypot(q.p.x - P.pos.x, q.p.z - P.pos.z); if (d < d0 && Math.abs(q.p.y - P.pos.y) < .5 && !Object.values(life.folk).some(f => f.group.visible && Math.hypot(f.pos.x - q.p.x, f.pos.z - q.p.z) < .5)) { d0 = d; target = { kind: 'seat', o: q, text: L('坐下', 'Sit') }; } } }
+  }
+  if (game) target = null; const on = !!target && !talking; $('prompt').hidden = !on || touch; if (on) $('prompt').textContent = `[E] ${target.text}`;
 }
 
 // ── 玩家動作 ──
 const face = (x, z) => { P.yaw = Math.atan2(x - P.pos.x, z - P.pos.z); };
 const foes = () => [...mobs.filter(m => !m.dead).map(m => ({ x: m.pos.x, z: m.pos.z, y: m.pos.y + 1.4, r: m.def.r, hit: m.hit, m })), ...(boss.active && !boss.under && !boss.dead ? [{ x: boss.pos.x, z: boss.pos.z, y: 3, r: 3.1, hit: boss.hit, m: boss }] : [])];
 function autoAim() { const c = foes().filter(f => !lock || f.m === lock).map(f => ({ f, d: Math.hypot(f.x - P.pos.x, f.z - P.pos.z) - f.r })).sort((a, b) => a.d - b.d)[0]; if (c && c.d < 5.5) face(c.f.x, c.f.z); }
-function canAct() { return running && !paused && !talking && !P.dead && P.act <= 0; }
+function canAct() { return running && !paused && !talking && !game && !sitting && !P.dead && P.act <= 0; }
 /** 劍招：四段連斬、疾跑突刺、躍起下劈、彈反後的居合反擊與重劍技。at＝揮出後多久判定，step＝踏進速度 */
 const ART = {
   s0: { clip: 'Slash1', dur: .42, at: .16, dmg: 380, reach: 3, arc: 1.15, step: 2.4 }, s1: { clip: 'Slash2', dur: .42, at: .16, dmg: 400, reach: 3, arc: 1.15, step: 2.4 }, s2: { clip: 'SkillSlant', dur: .47, at: .19, dmg: 430, reach: 3.1, arc: 1.2, step: 2.8 }, s3: { clip: 'Slash3', dur: .58, at: .22, dmg: 560, reach: 3.2, arc: 1.3, step: 3.4, big: true },
@@ -122,8 +176,8 @@ function attack(heavy) {
 let buffered = null;
 function press(f, a) { if (f(a)) return true; if (running && !paused && !talking && !P.dead && P.act > 0) buffered = { f, a, t: .18 }; return false; }
 function parry() { if (!canAct()) return false; P.act = .55; P.busy = 'parry'; P.parry = .34; P.combat = 5; autoAim(); avatar?.setForm('combat', { animate: false }); avatar?.playAction('Parry', { duration: .5, loop: false }); return true; }
-function jump() { if (!running || paused || talking || P.dead || P.air > 0 || P.act > 0 || P.dodge > 0) return false; P.vy = 6.4; P.air = .01; P.step = null; vfx.dust(P.pos.x, P.pos.y, P.pos.z, .3, 0xe2b77c); return true; }
-function dodge() { if (!running || paused || talking || P.dead || P.busy === 'dodge' || (P.act > .2 && P.busy === 'skill')) return false; const m = moveDir(); P.dir.copy(m.lengthSq() ? m : new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw))); const back = !m.lengthSq(), rel = ((Math.atan2(P.dir.x, P.dir.z) - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI, clip = back || (lock && Math.abs(rel) > 2.3) ? 'DodgeBackstep' : lock && Math.abs(rel) > .8 ? (rel > 0 ? 'DodgeLeft' : 'DodgeRight') : 'DodgeRoll'; if (clip === 'DodgeRoll') P.yaw = Math.atan2(P.dir.x, P.dir.z); P.step = null; P.act = .46; P.busy = 'dodge'; P.dodge = .36; P.inv = .32; avatar?.playAction(clip, { duration: .46, fadeIn: .04 }); puff(P.pos.x, P.pos.y + .1, P.pos.z, 5, .22); return true; }
+function jump() { if (!running || paused || talking || game || sitting || P.dead || P.air > 0 || P.act > 0 || P.dodge > 0) return false; P.vy = 6.4; P.air = .01; P.step = null; vfx.dust(P.pos.x, P.pos.y, P.pos.z, .3, 0xe2b77c); return true; }
+function dodge() { if (!running || paused || talking || game || sitting || P.dead || P.busy === 'dodge' || (P.act > .2 && P.busy === 'skill')) return false; const m = moveDir(); P.dir.copy(m.lengthSq() ? m : new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw))); const back = !m.lengthSq(), rel = ((Math.atan2(P.dir.x, P.dir.z) - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI, clip = back || (lock && Math.abs(rel) > 2.3) ? 'DodgeBackstep' : lock && Math.abs(rel) > .8 ? (rel > 0 ? 'DodgeLeft' : 'DodgeRight') : 'DodgeRoll'; if (clip === 'DodgeRoll') P.yaw = Math.atan2(P.dir.x, P.dir.z); P.step = null; P.act = .46; P.busy = 'dodge'; P.dodge = .36; P.inv = .32; avatar?.playAction(clip, { duration: .46, fadeIn: .04 }); puff(P.pos.x, P.pos.y + .1, P.pos.z, 5, .22); return true; }
 function crystal() { if (!canAct() || P.crystals < 1 || P.hp >= HP) return false; P.crystals--; P.act = .7; P.busy = 'item'; avatar?.playAction('UseCrystal', { duration: .7 }); after(.45, () => { if (P.dead) return; P.hp = Math.min(HP, P.hp + HP * .5); sound.play('heal'); drawQuest(); }); drawQuest(); return true; }
 function antidote() { if (!canAct() || save.antidote < 1 || P.poison <= 0) return false; save.antidote--; persist(); P.act = .7; P.busy = 'item'; avatar?.playAction('DrinkPotion', { duration: .7 }); after(.5, () => { P.poison = 0; sound.play('heal'); }); drawQuest(); return true; }
 function toggleLock() { if (lock) { lock = null; return; } const c = foes().map(f => ({ f, d: Math.hypot(f.x - P.pos.x, f.z - P.pos.z) })).sort((a, b) => a.d - b.d)[0]; lock = c && c.d < 34 ? c.f.m : null; }
@@ -140,19 +194,22 @@ function respawn() { P.dead = false; P.air = 0; P.hp = HP; P.poison = 0; P.cryst
 function showOver(h, p, b, fn) { $('over-title').textContent = h; $('over-text').textContent = p; $('over-ok').textContent = b; $('over').hidden = false; $('over-ok').onclick = () => { $('over').hidden = true; fn?.(); canvas.focus({ preventScroll: true }); }; setTimeout(() => $('over-ok').focus({ preventScroll: true }), 60); }
 
 // ── 野怪 ──
+/** 把落點推出岩石與牆外 */
+function clearOf(x, z, r) { for (let n = 0; n < 6; n++) { let hit = false; for (const s of world.solids) { const k = s.r ?? Math.max(s.hx, s.hz) * 1.3, dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || .01; if (d < k + r) { x = s.x + dx / d * (k + r + .05); z = s.z + dz / d * (k + r + .05); hit = true; } } if (!hit) break; } return [x, z]; }
 function spawnMob(s) {
+  [s.x, s.z] = clearOf(s.x, s.z, .8);
   const def = MOB_DEF[s.kind], c = s.kind === 'wasp' ? createWasp() : createCrawler(), e = label(); e.innerHTML = '<span></span><div class="hpb"><i></i></div>'; e.firstChild.textContent = `${tr(def.name)} Lv.${def.lv}`; scene.add(c.group);
   const m = { kind: s.kind, def, c, e, home: s, summoned: !!s.summoned, pos: new THREE.Vector3(s.x, 0, s.z), yaw: Math.random() * 6, hp: def.hp, state: 'idle', t: Math.random() * 3, clock: Math.random() * 9, tell: 0, strike: 0, dead: false, fall: 0, speed: 0, aggro: false, scale: c.group.scale.x,
     move: null, k: 0, flinch: 0, look: 0, last: '', mark: null, orbit: Math.random() < .5 ? -1 : 1, slide: 0, from: new THREE.Vector3(), aim: new THREE.Vector3(), air: 0, vert: 0,
     hit(d, big) { if (m.dead) return; const q = from3(m.pos.x, m.pos.z), open = m.kind === 'crawler' && m.state === 'tell' && m.move !== 'coil' && m.tell > .25; if (open) d = Math.round(d * 1.5); // 巨蜈立起前半身時腹部外露
       m.hp -= d; m.aggro = true; m.flinch = 1; damageText(m.pos.x, m.pos.y + 2.2, m.pos.z, d, big || open ? 'big' : ''); vfx.hit(m.pos.x - q.x * m.def.r * .6, m.pos.y + (m.kind === 'wasp' ? 1.6 : 1), m.pos.z - q.z * m.def.r * .6, { heavy: big || open, dir: q, blood: 0x8a6a1e }); if (m.state !== 'strike') { m.pos.x += q.x * (big ? .5 : .16); m.pos.z += q.z * (big ? .5 : .16); }
       if (big && m.state === 'tell') stagger(m, .9); if (m.hp <= 0) kill(m); } };
-  mobs.push(m); return m;
+  c.pose(m.clock, {}); pools.adopt(c.group); mobs.push(m); return m;
 }
 const unmark = m => { if (m.mark) m.mark.t = m.mark.life; m.mark = null; };
 function stagger(m, sec) { unmark(m); m.state = 'rest'; m.t = sec; m.flinch = 1; m.queue = null; }
 function kill(m) { unmark(m); m.dead = true; m.t = 0; if (lock === m) lock = null; if (save.step === 1) { save[m.kind] = Math.min(3, save[m.kind] + 1); persist(); drawQuest(); if (save.wasp >= 3 && save.crawler >= 3) advance(2); } }
-function removeMob(m) { unmark(m); m.c.dispose(); scene.remove(m.c.group); m.e.remove(); mobs.splice(mobs.indexOf(m), 1); }
+function removeMob(m) { unmark(m); pools.release(m.c.group); m.c.dispose(); scene.remove(m.c.group); m.e.remove(); mobs.splice(mobs.indexOf(m), 1); }
 /** 依距離與方位選招；同一招不連用 */
 function pickMove(m, d, off) { const pool = m.def.moves.filter(n => { const q = MOVES[n]; return d >= q.min && d <= q.max && off < 1.2; }); if (!pool.length) return null; const fresh = pool.filter(n => n !== m.last); return (fresh.length ? fresh : pool)[Math.random() * (fresh.length || pool.length) | 0]; }
 function startMove(m, name) { const M = MOVES[name]; m.move = m.last = name; m.state = 'tell'; m.t = M.tell; m.k = 0; m.side = Math.random() < .5 ? -1 : 1; m.mark = marker(m.pos.x, m.pos.z, M.r, M.tell, M.leap ? Math.PI * 2 : M.arc, m.yaw); aimMove(m); }
@@ -172,7 +229,7 @@ function impact(m, M) {
 }
 function updateMob(m, dt) {
   m.clock += dt; m.t -= dt; const { def } = m, dx = P.pos.x - m.pos.x, dz = P.pos.z - m.pos.z, d = Math.hypot(dx, dz), far = d > 95;
-  setDetail(m.c, d > (tier() === 'low' ? 8 : 18) + (m.c.far ? -1.5 : 0));   m.c.group.visible = !far; if (far && !m.dead) { m.e.style.display = 'none'; return; }
+  m.c.group.visible = !far; if (far && !m.dead) { m.e.style.display = 'none'; return; }
   if (m.dead) { m.fall = Math.min(1, m.fall + dt * 2.2); m.c.pose(m.clock, { dead: m.fall, dt, ground: height }); m.e.style.display = 'none'; if (m.t < -1.8) m.c.group.scale.multiplyScalar(Math.max(0, 1 - dt * 4)); if (m.t < -2.8) { if (m.summoned) { removeMob(m); return; } m.c.group.visible = false; if (m.t < -38 && d > 30) { m.dead = false; m.fall = 0; m.hp = def.hp; m.aggro = false; m.state = 'idle'; m.move = null; m.tell = m.strike = m.air = m.vert = m.k = 0; m.c.group.scale.setScalar(m.scale); m.pos.set(m.home.x, 0, m.home.z); } } return; }
   const safe = P.dead || inTown(P.pos.x, P.pos.z) || (!m.summoned && (Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z) > 42 || boss.active)); if (safe) { m.aggro = false; if (m.state === 'tell') stagger(m, .3); } else if (d < 15 || m.summoned) m.aggro = true;
   const sp = def.speed, want = Math.atan2(dx, dz), turn = (a, k) => { m.yaw += (((a - m.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * k); }; let go = 0, slide = 0;
@@ -192,7 +249,7 @@ function updateMob(m, dt) {
 
 // ── 守層 Boss：鏽尾毒蠍 ──
 const boss = (() => {
-  const c = createScorpion(); scene.add(c.group); const s = c.state, home = new THREE.Vector3(ARENA.x, 0, ARENA.z - 8);
+  const c = createScorpion(); scene.add(c.group); c.pose(.016, 0, height); pools.adopt(c.group, { near: 34 }); c.resetFeet(); const s = c.state, home = new THREE.Vector3(ARENA.x, 0, ARENA.z - 8);
   const b = { c, pos: home.clone(), yaw: 0, hp: BOSS.hp, active: false, dead: false, under: false, sink: 0, mode: 'sleep', t: 0, phase: 1, fall: 0, last: '', moving: 0, look: 0, roar: 0, flinch: 0, pitch: 0, foot: 0, aim: new THREE.Vector3(), mark: null };
   const setMode = (m, t = 0) => { b.mode = m; b.t = t; };
   b.hit = (d, big) => { if (b.dead || !b.active) return; const stuck = b.mode === 'stuck'; d = Math.round(d * (stuck ? 1.8 : 1)); b.hp = Math.max(0, b.hp - d); b.flinch = Math.max(b.flinch, b.mode === 'tell' || b.mode === 'strike' ? .12 : big ? .7 : .3); const a = Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z); damageText(b.pos.x + Math.sin(a) * 2.6, 2.8, b.pos.z + Math.cos(a) * 2.6, d, big || stuck ? 'big' : ''); vfx.hit(b.pos.x + Math.sin(a) * 2.6, 1.7, b.pos.z + Math.cos(a) * 2.6, { heavy: big, dir: { x: -Math.sin(a), y: .15, z: -Math.cos(a) }, blood: 0x4a3a1a, spark: 0xffd9a0 }); bars(); const ph = b.hp / BOSS.hp <= .25 ? 3 : b.hp / BOSS.hp <= .6 ? 2 : 1; if (ph > b.phase) { b.phase = ph; b.queue = ph === 2 ? 'burrow' : 'rage'; world.storm.target = ph === 3 ? 1 : .35; toast(ph === 2 ? L('牠鑽進沙裡了。看隆起的沙線，別站在原地', 'It dives under. Watch the moving mound') : L('沙暴起來了，看尾尖的黃光', 'Sandstorm. Follow the glow of its tail')); bars(); } if (b.hp <= 0) win(); };
@@ -292,52 +349,62 @@ function openMenu() {
 <label>${L('塔鐘', 'Tower clock')}<select data-k="hour">${opt('live', L('與現實同步', 'Real time (JST)'), prefs.hour)}${opt('9.5', L('上午', 'Morning'), prefs.hour)}${opt('12.5', L('正午', 'Noon'), prefs.hour)}${opt('16', L('傍晚', 'Dusk'), prefs.hour)}${opt('21', L('夜晚', 'Night'), prefs.hour)}</select></label>
 <label>${L('減少閃爍與鏡頭震動', 'Reduce flicker and camera shake')}<input data-k="reduce" type="checkbox" ${prefs.reduce ? 'checked' : ''}></label>
 <dl>${(touch ? [[L('左側拖曳', 'Left side'), L('移動', 'Move')], [L('右側拖曳', 'Right side'), L('視角', 'Look')], [L('輪盤', 'Wheel'), L('上：回復結晶，右：解毒劑', 'Up: crystal, right: antidote')]] : [['WASD／Shift', L('移動／疾跑', 'Move / sprint')], [L('滑鼠拖曳／滾輪', 'Drag / wheel'), L('視角／遠近', 'Look / zoom')], [L('左鍵', 'Left click'), L('四段連斬，按住 0.4 秒放開是劍技。疾跑中突刺，跳起後下劈，彈反後反擊', 'Four-hit combo. Hold 0.4 s and release for a sword skill. Sprint, jump or parry first for other strikes')], [L('右鍵', 'Right click'), L('彈反', 'Parry')], ['Space／C', L('閃避／跳躍', 'Dodge / jump')], ['Tab', L('鎖定', 'Lock on')], ['E／F／G', L('互動／回復結晶／解毒劑', 'Interact / crystal / antidote')]]).map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
+<h3>${L('鎮上能玩的', 'Around town')}</h3><dl>${[[L('滿杯大賽', 'Brimfull Contest'), L('乾井酒館，找歐文報名', 'Dry Well Saloon, ask Owen')], [L('飛刃快手賽', 'Quick Hands'), L('街尾投擲場，或找朵特', 'The throwing range, or ask Dot')], [L('正午拔刃', 'High Noon Draw'), L('投擲場，或直接找瑪倫', 'The range, or ask Maren')]].map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
 <div class="row"><button data-a="close" type="button">${L('繼續遊玩', 'Resume')}</button><button data-a="gate" type="button">${L('回轉移門', 'Return to gate')}</button><button data-a="reset" type="button">${L('重來本層', 'Restart floor')}</button><a href="../../">${L('觀測塔首頁', 'Tower home')}</a></div>`;
   m.showModal();
 }
-$('menu').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; prefs[k] = k === 'reduce' ? e.target.checked : k === 'volume' ? +e.target.value : e.target.value; write(PREF, prefs); if (k === 'quality') applyQuality(); if (k === 'volume') sound.setVolume(prefs.volume); if (k === 'hour') applyHour(); if (k === 'reduce') sky?.setReduceFlicker(prefs.reduce ? true : 'auto'); });
+$('menu').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; prefs[k] = k === 'reduce' ? e.target.checked : k === 'volume' ? +e.target.value : e.target.value; write(PREF, prefs); if (k === 'quality') applyQuality(); if (k === 'volume') sound.setVolume(prefs.volume); if (k === 'hour') { applyHour(); life?.arrange(true); } if (k === 'reduce') sky?.setReduceFlicker(prefs.reduce ? true : 'auto'); });
 $('menu').addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; if (a === 'gate') respawn(); if (a === 'reset') { if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = L('再按一次，清除本層任務', 'Press again to clear this floor'); return; } Object.assign(save, { step: 0, wasp: 0, crawler: 0, bells: [], antidote: 0, cleared: false }); persist(); world.bells.forEach(b => b.reset()); respawn(); } $('menu').close(); });
 $('menu').addEventListener('close', () => { paused = false; canvas.focus({ preventScroll: true }); });
 
 // ── 小地圖 ──
-const mapBase = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), k = 512 / 560, X = v => (v + 280) * k; g.fillStyle = '#d9b27a'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#c69a66'; g.fillRect(X(-92), X(-172), 184 * k, 112 * k); g.fillStyle = '#eeddb8'; g.beginPath(); g.ellipse(X(TOWN.x), X(TOWN.z), TOWN.rx * k, TOWN.rz * k, 0, 0, 7); g.fill(); g.strokeStyle = '#7d4a2c'; g.lineWidth = 4; g.beginPath(); g.arc(X(ARENA.x), X(ARENA.z), ARENA.r * k, 0, 7); g.stroke(); g.fillStyle = '#8a5a3a'; for (const s of world.solids) { g.beginPath(); if (s.r) { if (s.r > 1.5) g.arc(X(s.x), X(s.z), s.r * k, 0, 7); } else g.rect(X(s.x - s.hx), X(s.z - s.hz), s.hx * 2 * k, s.hz * 2 * k); g.fill(); } return c; })();
-let mapT = 0;
-function drawMap(dt) { if ((mapT -= dt) > 0) return; mapT = .1; const c = $('map'), g = c.getContext('2d'), W = c.width, k = 512 / 560, z = 2.3; g.save(); g.clearRect(0, 0, W, W); g.fillStyle = '#c39a68'; g.fillRect(0, 0, W, W); g.translate(W / 2, W / 2); g.scale(z, z); g.drawImage(mapBase, -(P.pos.x + 280) * k, -(P.pos.z + 280) * k); const dot = (x, y, col, r, clampR) => { let dx = (x - P.pos.x) * k, dy = (y - P.pos.z) * k; const d = Math.hypot(dx, dy), m = W / 2 / z - 5; if (d > m) { if (!clampR) return; dx *= m / d; dy *= m / d; } g.fillStyle = col; g.beginPath(); g.arc(dx, dy, r, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = .8; g.stroke(); };
-  for (const m of mobs) if (!m.dead) dot(m.pos.x, m.pos.z, '#c0301c', 2); for (const n of npcs) dot(n.pos.x, n.pos.z, '#2f7a55', 2.2); const q = goals[save.step]?.(); if (q) dot(q.x, q.z, '#ffce3a', 3.6, true); g.rotate(-P.yaw + Math.PI); g.fillStyle = '#1d5f9c'; g.beginPath(); g.moveTo(0, -5.5); g.lineTo(3.8, 4.5); g.lineTo(-3.8, 4.5); g.fill(); g.restore(); }
+const mapBase = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), k = 512 / 560, X = v => (v + 280) * k; g.fillStyle = '#d9b27a'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#c69a66'; g.fillRect(X(-92), X(-172), 184 * k, 112 * k); g.fillStyle = '#eeddb8'; g.beginPath(); g.ellipse(X(TOWN.x), X(TOWN.z), TOWN.rx * k, TOWN.rz * k, 0, 0, 7); g.fill(); g.strokeStyle = '#7d4a2c'; g.lineWidth = 4; g.beginPath(); g.arc(X(ARENA.x), X(ARENA.z), ARENA.r * k, 0, 7); g.stroke(); g.fillStyle = '#8a5a3a'; for (const s of world.solids) { g.beginPath(); if (s.skip) continue; if (s.r) { if (s.r > 1.5) g.arc(X(s.x), X(s.z), s.r * k, 0, 7); } else g.rect(X(s.x - s.hx), X(s.z - s.hz), s.hx * 2 * k, s.hz * 2 * k); g.fill(); } return c; })();
+let mapT = 0; const SPOTS = [[-19, 104, L('杯', 'M')], [-13, 40, L('靶', 'T')]]; // 小地圖上標出能玩活動的地方
+function drawMap(dt) { if ((mapT -= dt) > 0) return; mapT = .1; const c = $('map'), g = c.getContext('2d'), W = c.width, k = 512 / 560, z = 2.3, z0 = z; g.save(); g.clearRect(0, 0, W, W); g.fillStyle = '#c39a68'; g.fillRect(0, 0, W, W); g.translate(W / 2, W / 2); g.scale(z, z); g.drawImage(mapBase, -(P.pos.x + 280) * k, -(P.pos.z + 280) * k); const dot = (x, y, col, r, clampR) => { let dx = (x - P.pos.x) * k, dy = (y - P.pos.z) * k; const d = Math.hypot(dx, dy), m = W / 2 / z - 5; if (d > m) { if (!clampR) return; dx *= m / d; dy *= m / d; } g.fillStyle = col; g.beginPath(); g.arc(dx, dy, r, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = .8; g.stroke(); };
+  for (const m of mobs) if (!m.dead) dot(m.pos.x, m.pos.z, '#c0301c', 2); for (const n of npcs) dot(n.pos.x, n.pos.z, '#2f7a55', 2.2); for (const [x, z, t] of SPOTS) { const dx = (x - P.pos.x) * k, dy = (z - P.pos.z) * k; if (Math.hypot(dx, dy) > W / 2 / z0 - 5) continue; g.fillStyle = '#5a2a1c'; g.beginPath(); g.arc(dx, dy, 4.6, 0, 7); g.fill(); g.fillStyle = '#f3ebda'; g.font = '700 6px "Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, dx, dy + .3); } const q = goals[save.step]?.(); if (q) dot(q.x, q.z, '#ffce3a', 3.6, true); g.rotate(-P.yaw + Math.PI); g.fillStyle = '#1d5f9c'; g.beginPath(); g.moveTo(0, -5.5); g.lineTo(3.8, 4.5); g.lineTo(-3.8, 4.5); g.fill(); g.restore(); }
 
 // ── 主迴圈 ──
-const v = new THREE.Vector3(), look3 = new THREE.Vector3(); let bannerT = 0, night = 0;
+const smooth01 = k => (k = clamp(k, 0, 1)) * k * (3 - 2 * k), v = new THREE.Vector3(), look3 = new THREE.Vector3(); let bannerT = 0, night = 0, indoor = 0; const WARM = [new THREE.Color(0xffdcae), new THREE.Color(0x8a5a34)], MOON = new THREE.Color(0x7d9ad6); // 屋裡的光被木牆染暖
 function updatePlayer(dt) {
+  if (sitting && !game) { if (moveDir().lengthSq() > 0 || P.dead) standUp(); else { P.speed = 0; pose(dt, 0); return; } }
+  if (game) { for (const k of ['act', 'inv', 'combat']) P[k] = 0; P.hp = Math.min(HP, P.hp + HP * dt * .12); P.speed = 0; pose(dt, 0); return; }
   for (const k of ['act', 'inv', 'parry', 'comboT', 'combat', 'dodge', 'counter', 'lungeT', 'trail']) P[k] = Math.max(0, P[k] - dt); if (P.act <= 0) P.busy = ''; if (buffered && (buffered.t -= dt) < 0) buffered = null; if (buffered && P.act <= 0) { const q = buffered; buffered = null; q.f(q.a); }
   const m = P.dead || talking ? v.set(0, 0, 0) : moveDir(), moving = m.lengthSq() > 0, aim = lock && !lock.under && !P.sprint && !P.dead && P.air <= 0 ? Math.atan2(lock.pos.x - P.pos.x, lock.pos.z - P.pos.z) : null, rel = aim === null || !moving ? 0 : ((Math.atan2(m.x, m.z) - aim + Math.PI * 3) % (Math.PI * 2)) - Math.PI, side = aim !== null && moving && Math.abs(rel) > .7, sp = (P.dodge > 0 ? 11 : P.act > 0 ? (P.busy === 'slash' ? 1.6 : 0) : moving ? (P.sprint ? 9.4 : side ? 4.7 : 5.2) : 0);
   if (P.dodge > 0) P.pos.addScaledVector(P.dir, sp * dt); else if (moving && sp) { const a = Math.atan2(m.x, m.z); if (P.act <= 0) P.yaw += ((((side ? aim : a) - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 13); P.pos.addScaledVector(m, sp * dt); }
   if (P.lungeT > 0 && P.busy !== 'dodge' && !P.dead) { const c = foes().reduce((n, f) => Math.min(n, Math.hypot(f.x - P.pos.x, f.z - P.pos.z) - f.r), 9); if (c > 1) { P.pos.x += Math.sin(P.yaw) * P.lunge * dt; P.pos.z += Math.cos(P.yaw) * P.lunge * dt; } } // 踏進
-  world.collide(P.pos, .42); P.pos.y = floorAt(P.pos.x, P.pos.z);
+  world.collide(P.pos, .42); { const g = floorAt(P.pos.x, P.pos.z); if (P.air <= 0 && Math.abs(g - P.ground) < .7) P.lift += P.ground - g; P.ground = g; P.lift *= Math.exp(-dt * 13); P.pos.y = g; }
   if (P.sprint && moving && P.air <= 0 && P.act <= 0 && !inTown(P.pos.x, P.pos.z) && (P.wet = (P.wet || 0) - dt) < 0) { P.wet = .16; vfx.dust(P.pos.x, P.pos.y, P.pos.z, .24, 0xe2b77c); }
   if (P.air > 0) { P.vy -= 17 * dt; P.air = Math.max(0, P.air + P.vy * dt); P.pos.y += P.air; if (P.air <= 0) land(-P.vy); }
   const v0 = P.speed, y0 = P.yaw0 ?? P.yaw; P.speed += ((P.dodge > 0 || P.act > 0 ? 0 : sp) - P.speed) * Math.min(1, dt * 11); P.phase += P.speed * dt * 1.55; P.yaw0 = P.yaw; const spin = clamp((((P.yaw - y0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / Math.max(dt, .001), -7, 7); P.bank += (-spin * .028 * Math.min(1, P.speed / 5) - P.bank) * Math.min(1, dt * 7);
   if (P.poison > 0) { P.poison -= dt; P.hp -= dt * HP * .012; if (P.hp <= 0 && !P.dead) die(); } else if (P.combat <= 0 && !P.dead) P.hp = Math.min(HP, P.hp + HP * dt * (inTown(P.pos.x, P.pos.z) ? .12 : .025));
-  if (avatar) { avatar.group.position.copy(P.pos); avatar.group.rotation.y = P.yaw; if (P.combat <= 0 && P.act <= 0 && avatar.getState().form === 'combat' && !P.dead) avatar.setForm('relaxed');
+  if (avatar) { avatar.group.position.copy(P.pos).y += P.air > 0 ? 0 : P.lift; avatar.group.rotation.y = P.yaw; if (P.combat <= 0 && P.act <= 0 && avatar.getState().form === 'combat' && !P.dead) avatar.setForm('relaxed');
     if (P.act <= 0 && !P.dead && P.air <= 0) { const want = side && sp > 1 ? (Math.abs(rel) > 2.25 ? 'WalkBackward' : rel > 0 ? 'StrafeLeft' : 'StrafeRight') : !moving && v0 > 7.2 && P.step !== 'StopBrake' ? 'StopBrake' : null; // 鎖定時側移面向敵人；疾跑放開會煞步
       if (want && want !== P.step) { P.step = want; avatar.playAction(want, want === 'StopBrake' ? { duration: .5, loop: false, fadeIn: .08, onComplete() { P.step = null; } } : { loop: true, fadeIn: .14, timeScale: 1.3 * 1 }); } else if (!want && P.step && (P.step !== 'StopBrake' || moving)) { P.step = null; avatar.setEmote(null, { fadeIn: .16 }); } }
     // 共用骨架的速度是正規化值：.35 走、.72 跑、1.15 疾跑
-    const gait = P.speed > 6.6 ? .96 + (P.speed - 6.6) * .068 : P.speed / 5.2 * .72; avatar.group.rotation.z = P.bank; avatar.update(dt, { speed: gait, walkPhase: P.phase, grounded: P.air <= 0, time: T });
+    const gait = P.speed > 6.6 ? .96 + (P.speed - 6.6) * .068 : P.speed / 5.2 * .72; avatar.group.rotation.z = P.bank; reach.before(); avatar.update(dt, { speed: gait, walkPhase: P.phase, grounded: P.air <= 0, time: T }); reach.after(dt);
     if (P.trail > 0 && P.busy === 'slash' || P.busy === 'skill') { const g = avatar.getBladeWorldSegment?.('right', bladeA, bladeB); if (g) vfx.blade(g.base, g.tip, P.trailCol, P.busy === 'skill' ? 1.5 : 1); } }
 }
+/** 站定或坐著時的主角：位置由活動決定，手由 reach 接管 */
+function pose(dt, lift) { avatar.group.position.copy(P.pos).y += lift + (sitting ? sitting.h - .46 : 0); avatar.group.rotation.set(0, P.yaw, 0); reach.before(); avatar.update(dt, { speed: 0, walkPhase: P.phase, grounded: true, time: T }); reach.after(dt); }
 const bladeA = new THREE.Vector3(), bladeB = new THREE.Vector3();
 /** 落地：下劈會震開沙土，一般落地只有腳邊一圈 */
 function land(v) { const hard = v > 9; vfx.dust(P.pos.x, P.pos.y, P.pos.z, hard ? .8 : .34, 0xe2b77c); if (hard) { const x = P.pos.x + Math.sin(P.yaw) * 1.4, z = P.pos.z + Math.cos(P.yaw) * 1.4, y = height(x, z); vfx.slam(x, y, z, 2.6); vfx.chips(x, y + .1, z, 14, 0x9a7048, .9); cam.shake = Math.max(cam.shake, .2); sound.play('heavy'); } }
+const RAD = 180 / Math.PI;
 function updateCamera(dt) {
+  const fov = game ? Math.min(86, 2 * RAD * Math.atan(Math.tan(game.view.fov / 2 / RAD) / Math.min(1, camera.aspect / 1.35))) : 58; // 直式手機把視角放寬，主體才不會出框
+  if (Math.abs(camera.fov - fov) > .01) { camera.fov += (fov - camera.fov) * (snapCam ? 1 : 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); }
+  if (game) { const k = snapCam ? 1 : 1 - Math.exp(-dt * 5.5); snapCam = false; camera.position.lerp(game.view.p, k); look3.lerp(game.view.l, k); indoor += ((world.roomAt(P.pos.x, P.pos.z) ? 1 : 0) - indoor) * Math.min(1, dt * 5); cam.shake = 0; camera.lookAt(look3); return; }
   if (lock && (lock.dead || (lock === boss && !boss.active))) lock = null;
   if (lock && !lock.under && !drag) { const a = Math.atan2(P.pos.x - lock.pos.x, P.pos.z - lock.pos.z); cam.yaw += (((a - cam.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3.2); }
-  const big = lock === boss ? 2.6 : 0, d = cam.dist + big, tx = P.pos.x, ty = P.pos.y + 1.55 + big * .35, tz = P.pos.z; let k = 1;
-  for (; k > .25; k -= .12) { const x = tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * d * k, z = tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * d * k, y = ty + Math.sin(cam.pitch) * d * k; if (!world.solids.some(s => (s.r ? s.r > 1.5 && Math.hypot(x - s.x, z - s.z) < s.r + .3 : Math.abs(x - s.x) < s.hx + .25 && Math.abs(z - s.z) < s.hz + .25) && y < 9)) break; }
-  v.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * d * k, ty + Math.sin(cam.pitch) * d * k, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * d * k); v.y = Math.max(v.y, height(v.x, v.z) + .45);
-  camera.position.lerp(v, 1 - Math.exp(-dt * 14)); look3.lerp(v.set(tx, ty, tz), 1 - Math.exp(-dt * 18)); cam.shake = Math.max(0, cam.shake - dt * 1.6); const s = prefs.reduce ? 0 : cam.shake * .16; camera.lookAt(look3.x + (Math.random() - .5) * s, look3.y + (Math.random() - .5) * s, look3.z);
+  const big = lock === boss ? 2.6 : 0, d = cam.dist + big, tx = P.pos.x, ty = P.pos.y + P.lift + 1.55 + big * .35, tz = P.pos.z; let k = 1;
+  const room = world.roomAt(tx, tz), sx = Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, sy = Math.sin(cam.pitch) * d, sz = Math.cos(cam.yaw) * Math.cos(cam.pitch) * d; indoor += ((room ? 1 : 0) - indoor) * Math.min(1, dt * 5);
+  for (; k > .14; k -= .06) { const x = tx + sx * k, y = ty + sy * k, z = tz + sz * k; if (!world.blocks(x, y, z, room)) break; }
+  v.set(tx + sx * k, ty + sy * k, tz + sz * k); v.y = Math.max(v.y, height(v.x, v.z) + (room ? .5 : .45));
+  camera.position.lerp(v, snapCam ? 1 : 1 - Math.exp(-dt * 14)); look3.lerp(v.set(tx, ty, tz), snapCam ? 1 : 1 - Math.exp(-dt * 18)); snapCam = false; cam.shake = Math.max(0, cam.shake - dt * 1.6); const s = prefs.reduce ? 0 : cam.shake * .16; camera.lookAt(look3.x + (Math.random() - .5) * s, look3.y + (Math.random() - .5) * s, look3.z);
 }
 function step(dt) {
-  T += dt; updatePlayer(dt); for (const m of mobs) updateMob(m, dt); boss.update(dt, T);
-  for (const n of npcs) { const f = talking === n ? n.turn : n.face; n.g.rotation.y += (((f - n.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5); n.pose(T, talking === n ? 1 : 0); }
+  T += dt; game?.update(dt); updatePlayer(dt); life.update(T, dt, camera.position); targets.update(dt, T); for (const m of mobs) updateMob(m, dt); boss.update(dt, T);
+  for (const n of npcs) { if (n.held) { n.person.update(T, dt); continue; } const f = talking === n ? n.turn : n.face; n.g.rotation.y += (((f - n.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5); n.pose(T, talking === n ? 1 : 0); }
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const k = Math.min(1, f.t / f.life); f.step(k); if (k >= 1) { fx.splice(fx.indexOf(f), 1); f.end?.(); } }
   updateCamera(dt); findTarget();
 }
@@ -350,38 +417,42 @@ function ambience(dt) {
   vfx.drift(x, y + .5 + Math.random() * (.6 + g * 2.6), z, s, 0xdcb27a, { alpha: .13 + g * .22, life: 3.4 - g, wind: [2.6 + g * 12, .6 + g * 2.6], ground: y - .2, rise: .1 });
 }
 function hudFrame(dt) {
+  if (bubble) { const q = bubble.q; if (q.tell <= 0 || game) { bubble.e.remove(); bubble = null; } else place(bubble.e, q.pos.x, q.pos.y + (q.base === 'sit' ? 1.6 : 1.95) * q.group.scale.y, q.pos.z, 14); }
+  stage.frame(dt); if (game) { sound.setMood(world.roomAt(P.pos.x, P.pos.z) ? 'saloon' : 'town'); return; }
   for (const n of npcs) place(n.e, n.pos.x, n.pos.y + (n.short ? 1.95 : 2.25), n.pos.z, 26);
   $('hp').style.width = P.hp / HP * 100 + '%'; $('hp').style.background = P.hp / HP < .25 ? '#c8321e' : P.hp / HP < .5 ? '#d9a21e' : ''; $('hpn').textContent = `${Math.ceil(P.hp)} / ${HP}`; $('poison').hidden = P.poison <= 0; $('poison').textContent = L(`中毒 ${Math.ceil(P.poison)}`, `Poison ${Math.ceil(P.poison)}`);
   const h = $('hurt'); h.style.opacity = Math.max(0, (+h.style.opacity || 0) - dt * 2.2);
   const z = ZONES.find(q => q.test(P.pos.x, P.pos.z)); if (z !== zone) { zone = z; $('zone').children[0].textContent = tr(z.name); $('zone').children[1].textContent = tr(z.sub); $('zone').classList.add('on'); bannerT = 2.6; } if (bannerT > 0 && (bannerT -= dt) <= 0) $('zone').classList.remove('on');
-  sound.setMood(boss.active && !boss.dead ? 'boss' : zone.id === 'town' ? 'town' : zone.id === 'ruins' || zone.id === 'arena' ? 'ruins' : 'waste');
-  if (hud) { hud.setHp(Math.ceil(P.hp), HP); v.copy(P.pos).y += 1.4; v.project(camera); hud.setAnchor((v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight); const id = target && !talking ? target.o.id : null; if (id !== hud._f033) { if (hud._f033) hud.unregisterInteract?.(hud._f033); if (id) hud.registerInteract({ id, label: [target.text, target.text], icon: target.kind === 'npc' ? 'read' : 'hand' }); hud._f033 = id; } }
+  sound.setMood(boss.active && !boss.dead ? 'boss' : indoor > .5 ? 'saloon' : zone.id === 'town' ? 'town' : zone.id === 'ruins' || zone.id === 'arena' ? 'ruins' : 'waste');
+  if (hud) { hud.setHp(Math.ceil(P.hp), HP); v.copy(P.pos).y += 1.4; v.project(camera); hud.setAnchor((v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight); const id = target && !talking ? target.o.id || target.kind : null; if (id !== hud._f033) { if (hud._f033) hud.unregisterInteract?.(hud._f033); if (id) hud.registerInteract({ id, label: [target.text, target.text], icon: target.kind === 'npc' ? 'read' : 'hand' }); hud._f033 = id; } }
   drawMap(dt);
 }
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000 || 0, dt = Math.min(.05, raw); last = now; if (running && !paused) watchSpeed(raw);
-  if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); npcs.forEach(n => n.pose(T, 0)); }
-  if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); scene.environmentIntensity = 1.5 + night * .8; hemi.intensity *= 1.6; }
+  if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); npcs.forEach(n => n.pose(T, 0)); life?.update(T, dt, camera.position); }
+  if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); { const k = smooth01((night - .35) / .35); sun.intensity *= 1 + k * 1.5; hemi.intensity *= 1 + k * .9; hemi.color.lerp(MOON, k * .55); } scene.environmentIntensity = (1.5 + night * .8) * (1 - indoor * .45); hemi.intensity *= 1.6 * (1 - indoor * (.3 - night * .3)); hemi.color.lerp(WARM[0], Math.max(indoor * .7, (1 - night) * .38)); hemi.groundColor.lerp(WARM[1], indoor * .7); }
   sun.target.position.copy(P.pos); sun.target.updateMatrixWorld();
-  if (scene.fog?.density !== undefined) scene.fog.density = Math.max(scene.fog.density, .0024) + world.storm.v * .02;
-  world.update(paused ? 0 : dt, T, camera.position, night, P.pos); sound.update(T, world.storm.v); if (running) hudFrame(dt);
+  if (scene.fog?.density !== undefined) scene.fog.density = Math.max(scene.fog.density, .0024) * (1 - indoor * .8) + world.storm.v * .02 * (1 - indoor * .9);
+  world.update(paused ? 0 : dt, T, camera.position, night, P.pos, { sun, hemi, fog: scene.fog }); sound.update(T, world.storm.v); if (running) hudFrame(dt);
   vfx.light(sun, hemi, 0, scene.fog); if (tier() === 'low') renderer.render(scene, camera); else post.render(scene, camera, vfx.waves);
 }
 
 // ── 啟動 ──
 async function boot() {
   $('load-text').textContent = L('踏出轉移門之前，先繫好領巾', 'Tie your scarf before you step through the gate'); if (LANG === 'en') $('loading').querySelector('h1').textContent = 'Rustwind Wastes';
-  for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); npcs.push({ ...d, g: n.group, pose: n.pose, pos, e }); world.solids.push({ x: d.x, z: d.z, r: .45 }); }
+  for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); n.pose(T, 0); pools.adopt(n.group); npcs.push({ ...d, g: n.group, person: n.person, habit: n.person.o.habit, pose: n.pose, pos, e }); world.solids.push({ x: d.x, z: d.z, r: .45 }); }
+  applyHour(); life = createLife({ scene, world, pools, floorAt: world.floorAt, player: P, clock }); targets = createTargets({ scene, world, pools }); boards();
   MOBS.forEach(spawnMob); for (const id of save.bells) world.bells.find(b => b.id === id)?.ring(); world.bells.forEach(b => { b.swing = 0; });
   applyQuality(); applyHour(); sound.setVolume(prefs.volume); drawQuest();
-  const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {});
+  const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); firstEnv(renderer, scene, sky);
   try { avatar = await loadKiritoAvatar({ form: 'relaxed', weaponPreset: 'elucidator' }); } catch (e) { console.warn('[floor-033] 共用主角載入失敗，改用替身', e); }
   if (!avatar) { const f = createTownsfolk({ id: 'eli' }); avatar = { group: f.group, update: (dt, o) => f.pose(T + (o.walkPhase || 0), 0), playAction() {}, setForm() {}, triggerHitstop() {}, getState: () => ({ form: '' }) }; }
-  avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); scene.add(avatar.group);
+  avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene);
   P.pos.y = floorAt(P.pos.x, P.pos.z); avatar.group.position.copy(P.pos); avatar.group.rotation.y = P.yaw; camera.position.set(P.pos.x, P.pos.y + 3, P.pos.z + 7); look3.copy(P.pos).y += 1.5; last = performance.now(); requestAnimationFrame(frame);
   if (!(DEV && Q.get('skip') === '1')) { const login = launchLinkStartLogin({ floorNumber: 33, floorTitle: L('鏽風荒漠與沉沙廢都', 'Rustwind Wastes'), allowCustomId: true, muted: true }); $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 800); playerId = (await login).playerId || playerId; } else $('loading').remove();
-  $('pid').textContent = playerId; $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true });
-  if (DEV) window.__f033 = { HP, avatar, vfx, post, freeze, ambience, camera, P, cam, save, mobs, boss, world, prefs, clock, renderer, scene, sun, npcs, step, attack, parry, dodge, jump, interact, advance, drawQuest, get lock() { return lock; }, set lock(x) { lock = x; }, get target() { return target; }, set paused(x) { paused = x; }, spawnMob, kill };
+  $('pid').textContent = playerId; boards(); $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true });
+  window.__demo = { renderer, scene, camera, setView(p, t) { if (p) camera.position.fromArray(p); if (t) camera.lookAt(...t); } };
+  if (DEV) window.__f033 = { stage, life, targets, get reach() { return reach; }, get game() { return game; }, start: n => play({ beer: createBeer, range: createRange, duel: createDuel }[n]), quit, talk, chat, sit, feed, greet, yard, boards, HP, createFolk, pools, THREE, avatar, vfx, post, freeze, ambience, camera, P, cam, save, mobs, boss, world, stats, prefs, clock, renderer, scene, sun, npcs, step, attack, parry, dodge, jump, interact, advance, drawQuest, get lock() { return lock; }, set lock(x) { lock = x; }, get target() { return target; }, get night() { return night; }, set paused(x) { paused = x; }, spawnMob, kill };
 }
 boot().catch(e => { console.error(e); $('load-text').textContent = L('載入失敗，請重新整理再試一次：', 'Loading failed. Please reload: ') + e.message; });

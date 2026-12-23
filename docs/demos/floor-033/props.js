@@ -15,30 +15,30 @@ export function boulder(seed, detail = 6, ledge = .1) {
   g.computeVertexNormals(); return paint(g, (c, v) => c.setScalar(.82 + .22 * Math.max(-1, Math.min(1, v.y))));
 }
 /** 台地：崖壁直立帶溝槽，中段有岩棚，下方是崩落的碎石坡。r 為崖壁半徑，h 為高度 */
-export function mesa(r, h, seed) {
-  const A = 60, H = 22, g = new THREE.CylinderGeometry(1, 1, 1, A, H, true), p = g.attributes.position, top = new THREE.CircleGeometry(1, A), SK = [[0, 1.42], [.1, 1.27], [.24, 1.1], [.3, 1.04], [.34, 1], [.55, .98], [.57, .93], [.8, .91], [.83, .86], [1, .83]];
+export function mesa(r, h, seed, A = 60, H = 22) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, A, H, true), p = g.attributes.position, top = new THREE.CircleGeometry(1, A), SK = [[0, 1.42], [.1, 1.27], [.24, 1.1], [.3, 1.04], [.34, 1], [.55, .98], [.57, .93], [.8, .91], [.83, .86], [1, .83]];
   const prof = t => { for (let i = 1; i < SK.length; i++) if (t <= SK[i][0]) { const [a, b] = SK[i - 1], [c, d] = SK[i]; return b + (d - b) * (t - a) / (c - a); } return .83; };
   const R = (a, t) => { const x = Math.cos(a), z = Math.sin(a), n = lump(x * 2.1, t * 1.3, z * 2.1, seed), flute = Math.abs(Math.sin(a * 11 + n * 2.4 + seed)) ** .6, wall = Math.min(1, Math.max(0, (t - .26) * 9)); return r * (prof(t) + n * .13 + (flute - .6) * .075 * wall + lump(x * 7, t * 9, z * 7, seed) * .022); };
   for (let i = 0; i < p.count; i++) { const t = p.getY(i) + .5, a = Math.atan2(p.getZ(i), p.getX(i)), q = R(a, t); p.setXYZ(i, Math.cos(a) * q, t * h * (1 + (t > .97 ? lump(Math.cos(a) * 3, 0, Math.sin(a) * 3, seed) * .05 : 0)), Math.sin(a) * q); }
   g.deleteAttribute('uv'); g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-3); m.computeVertexNormals(); m.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(m.attributes.position.count * 2), 2));
   const tp = top.attributes.position; for (let i = 0; i < tp.count; i++) { const l = Math.hypot(tp.getX(i), tp.getY(i)), a = Math.atan2(tp.getY(i), tp.getX(i)), q = l > .01 ? R(a, 1) : 0; tp.setXYZ(i, Math.cos(a) * q, l > .01 ? h * (1 + lump(Math.cos(a) * 3, 0, Math.sin(a) * 3, seed) * .05) : h * 1.03, Math.sin(a) * q); } { const ix = top.index.array; for (let q = 0; q < ix.length; q += 3) [ix[q], ix[q + 1]] = [ix[q + 1], ix[q]]; } top.computeVertexNormals();
-  const cA = new THREE.Color(0x9e5530), cB = new THREE.Color(0xc87a48), cC = new THREE.Color(0xdca068), cS = new THREE.Color(0xc58c58), shade = (c, v) => { const t = v.y / h; c.copy(t < .28 ? cS : t < .56 ? cA : t < .81 ? cB : cC); if (t < .28) c.lerp(cA, Math.max(0, t * 2.6)); };
+  const cA = new THREE.Color(0xd08a60), cB = new THREE.Color(0xe2a478), cC = new THREE.Color(0xf0c294), cS = new THREE.Color(0xe0ac7c), shade = (c, v) => { const t = v.y / h; c.copy(t < .28 ? cS : t < .56 ? cA : t < .81 ? cB : cC); if (t < .28) c.lerp(cA, Math.max(0, t * 2.6)); };
   return [paint(m, shade), paint(top, shade)].map(q => q.toNonIndexed());
 }
 /** 沿曲線掃出漸細的管；ribs > 0 時有直稜（仙人掌），end 為收尾圓度 */
 export function sweep(pts, r, { ribs = 0, rad = 8, seg = 8, round = 0 } = {}) {
-  const curve = new THREE.CatmullRomCurve3(pts.map(p => V(...p))), fr = curve.computeFrenetFrames(seg), pos = [], ix = [], col = [], n = ribs ? ribs * 2 : rad;
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V(...p))), fr = curve.computeFrenetFrames(seg), pos = [], ix = [], col = [], uv = [], n = ribs ? ribs * 2 : rad, len = curve.getLength();
   for (let i = 0; i <= seg; i++) { const t = i / seg, c = curve.getPointAt(t); let R = typeof r === 'function' ? r(t) : r; if (round) { const e = Math.max(0, t - (1 - round)) / round; R *= Math.sqrt(Math.max(0, 1 - e * e)) || .01; }
-    for (let k = 0; k <= n; k++) { const a = k / n * TAU, ridge = ribs ? (k % 2 ? .82 : 1.08) : 1, q = V().copy(c).addScaledVector(fr.normals[i], Math.cos(a) * R * ridge).addScaledVector(fr.binormals[i], Math.sin(a) * R * ridge); pos.push(q.x, q.y, q.z); const s = ribs ? (k % 2 ? .55 : 1.2) * (.8 + .3 * t) : 1; col.push(s, s, s * (ribs && !(k % 2) ? 1.12 : 1)); } }
+    for (let k = 0; k <= n; k++) { const a = k / n * TAU, ridge = ribs ? (k % 2 ? .82 : 1.08) : 1, q = V().copy(c).addScaledVector(fr.normals[i], Math.cos(a) * R * ridge).addScaledVector(fr.binormals[i], Math.sin(a) * R * ridge); pos.push(q.x, q.y, q.z); const s = ribs ? (k % 2 ? .62 : 1.14) * (.8 + .3 * t) : 1; col.push(s, s, s * (ribs && !(k % 2) ? 1.06 : 1)); uv.push(ribs ? k / 2 : 0, ribs ? t * len : 0); } }
   for (let i = 0; i < seg; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + n + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
   const N = g.attributes.normal; // 確認法線朝外；曲線方向不同時會反過來
   { const c = curve.getPointAt(.5), i = Math.floor(seg / 2) * (n + 1), d = V(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).sub(c); if (d.dot(V().fromBufferAttribute(N, i)) < 0) { for (let q = 0; q < ix.length; q += 3) [ix[q], ix[q + 1]] = [ix[q + 1], ix[q]]; g.setIndex(ix); g.computeVertexNormals(); } } return g;
 }
 /** 巨柱仙人掌，高 1 個單位，依 seed 決定手臂 */
 export function saguaro(seed) {
   const parts = [sweep([[0, -.05, 0], [.004 * seed, .5, 0], [0, 1, .01]], t => .062 + .018 * Math.sin(t * 2.6), { ribs: 11, seg: 9, round: .13 })], arm = (a, y, l, w) => { const c = Math.cos(a), s = Math.sin(a), o = .05, x = .2 * w; return sweep([[c * o, y, s * o], [c * x * .7, y - .005, s * x * .7], [c * x, y + .05, s * x], [c * x * 1.02, y + l, s * x * 1.02]], .046, { ribs: 8, seg: 8, round: .2 }); };
-  if (seed % 4 !== 0) parts.push(arm(seed * 1.3, .42 + seed % 3 * .05, .32, 1)); if (seed % 3 !== 0) parts.push(arm(seed * 1.3 + 2.9, .55, .24, .9)); if (seed % 5 === 2) parts.push(arm(seed * 1.3 + 1.4, .36, .2, 1.05)); return mergeGeometries(parts);
+  if (seed % 4 !== 0) parts.push(arm(seed * 1.3, .42 + seed % 3 * .05, .32, 1)); if (seed % 3 !== 0) parts.push(arm(seed * 1.3 + 2.9, .55, .24, .9)); if (seed % 5 === 2) parts.push(arm(seed * 1.3 + 1.4, .36, .2, 1.05)); if (seed % 2) { const f = new THREE.IcosahedronGeometry(1, 0), n = f.attributes.position.count; f.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [1.9, 1.7, 1.5][i % 3]), 3)); f.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (let i = 0; i < 4; i++) { const a = i * 1.7 + seed; parts.push(mergeVertices(f.clone().scale(.011, .014, .011).translate(Math.cos(a) * .035, .985 - (i % 2) * .012, Math.sin(a) * .035))); } } return mergeGeometries(parts);
 }
 /** 仙人掌果叢：扁平的掌節疊在一起 */
 export function pricklyPear(seed) {

@@ -20,6 +20,10 @@ export function inTown(x, z) {
   return ((x - TOWN.x) / TOWN.rx) ** 2 + ((z - TOWN.z) / TOWN.rz) ** 2 < 1;
 }
 
+/** 馬欄（街北東側）與投擲場（街北西側）：都在圈內 */
+export const CORRAL = { x0: 13, x1: 30, z0: 33.5, z1: 45.5 };
+export const RANGE = { x: -11.2, z: 40, w: 9, far: -31 };
+
 // side：-1 在街西（門朝東），1 在街東（門朝西）
 export const BUILDINGS = [
   { id: 'saloon', side: -1, z: 103, w: 15, d: 12, h: 8.4, color: 0x9a5a3c, sign: ['乾井酒館', 'DRY WELL SALOON'] },
