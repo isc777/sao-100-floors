@@ -12,8 +12,9 @@ const MAIN = `#include <lights_fragment_end>
       vec3 gI = uGC * (gq.r * gq.r * ${PEAK.toFixed(1)} * min((dh + ${LOW.toFixed(1)}) / (d2 + .35), 4.)); vec3 gL = gI * clamp(gn * .85 + .15, 0., 1.) * BRDF_Lambert(material.diffuseColor); reflectedLight.directDiffuse += gL / (1. + .8 * max(0., dot(gL, vec3(.3, .59, .11)) - .3)); // 淺色的東西緊貼著燈也不會過曝
       if (gn > 0.) reflectedLight.directSpecular += gI * gn * BRDF_GGX((viewMatrix * vec4(gD, 0.)).xyz, geometryViewDir, geometryNormal, material); } }`;
 
-/** 讓一種標準材質吃得到夜燈圖。會保留它原本的 onBeforeCompile。fill 為 true 只給人物：入夜後從鏡頭方向補一點冷光，背光時仍看得清楚；深色衣服多補，淺色皮膚少補。最後把亮部壓下來：白衣與臉靠近燈火時不會糊成一片白 */
-const FILL = `if (uGC.r > .001) reflectedLight.directDiffuse += vec3(.8, .88, 1.) * uGC.r * 3. / (1. + dot(vViewPosition, vViewPosition) * .012) * (.25 + .75 * max(0., dot(geometryNormal, geometryViewDir))) * (1. - .8 * dot(material.diffuseColor, vec3(.3, .59, .11))) * BRDF_Lambert(material.diffuseColor);
+/** 讓一種標準材質吃得到夜燈圖。會保留它原本的 onBeforeCompile。fill 為 true 只給人物：環境光去掉大半的偏色，站在樹蔭下的臉才不會發青；入夜後從鏡頭方向補一點冷光，背光時仍看得清楚；深色衣服多補，淺色皮膚少補。最後把亮部壓下來：白衣與臉靠近燈火時不會糊成一片白 */
+const FILL = `{ vec3 gB = reflectedLight.indirectDiffuse, gA = gB / max(material.diffuseColor, vec3(.02)); float gm = dot(gA, vec3(.3, .55, .15)), gd = 1. - .6 * min(uGC.r, 1.); reflectedLight.indirectDiffuse = mix(gB, gm * vec3(1.16, 1.02, .9) * material.diffuseColor, .72 * gd) * (1. + .22 * gd); }
+  if (uGC.r > .001) reflectedLight.directDiffuse += vec3(.95, .94, .98) * uGC.r * 2.8 / (1. + dot(vViewPosition, vViewPosition) * .012) * (.25 + .75 * max(0., dot(geometryNormal, geometryViewDir))) * (1. - .8 * dot(material.diffuseColor, vec3(.3, .59, .11))) * BRDF_Lambert(material.diffuseColor);
   { float gl = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .59, .11)), gs = 1. / (1. + min(uGC.r, 1.) * 1.3 * max(0., gl - .2)); reflectedLight.directDiffuse *= gs; reflectedLight.indirectDiffuse *= gs; }`;
 /** 枝葉與草：入夜後天光變暗、偏冷，靠近燈火的那一側才暖起來 */
 const DUSK = `#include <lights_fragment_end>

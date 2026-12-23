@@ -1,23 +1,11 @@
-// 汲脈鎮的居民。四位主要人物由 assets/bake-townsfolk.py 雕塑，其餘有關節的鎮民由 assets/bake-folk.py 產生；五官共用一張圖集，可眨眼、說話與大笑。+Z 為正前方。
-// ai_assisted: true，human_reviewed: false。
+// 汲脈鎮的居民：九個人共用一份蒙皮模型（assets/cast.glb），閒著時各有各的習慣動作。+Z 為正前方。
+// 模型由 docs/shared 與其他樓層公開的 CC BY-SA 4.0 角色改作、重新配色與改臉，來源見 README。ai_assisted: true，human_reviewed: false。
 import * as THREE from 'three';
-import { loadParts } from './sculpted.js';
-import { faceAtlas, createPerson } from './folk.js';
+import { loadCast } from './cast.js';
+import { createPerson } from './folk.js';
 
-const [G, K] = await Promise.all(['townsfolk', 'folk'].map(n => loadParts(new URL(`./assets/${n}.glb`, import.meta.url).href)));
+export const cast = await loadCast(new URL('./assets/cast.glb', import.meta.url).href);
 const lerp = THREE.MathUtils.lerp;
-const LOOK = {
-  talia: { iris: '#3f7f9c', brow: '#33241d', lash: '#1d1412', lip: '#b0584c', tilt: .02, fem: 1, squint: .92 },
-  baru: { iris: '#7a5a34', brow: '#7d7871', lash: '#2a1c14', lip: null, tilt: -.05, squint: .78, wide: 1.1, age: 1, red: .26 },
-  oren: { iris: '#8a6a2a', brow: '#241b16', lash: '#1c130f', lip: '#a3604c', tilt: .07, squint: .8, age: 1 },
-  sia: { iris: '#6d9a3c', brow: '#4c5f3a', lash: '#22200f', lip: '#bb6654', tilt: -.03, fem: 1 },
-  luka: { iris: '#4f6f5c', brow: '#2a1f18', lash: '#1c1410', lip: '#9c5c48', tilt: .03, squint: .84, age: 1 },
-  uma: { iris: '#6a4a2c', brow: '#4a2c20', lash: '#241610', lip: '#b8523f', tilt: .03, fem: 1, squint: .9, wide: 1.04, red: .24 },
-  hakan: { iris: '#7a8a80', brow: '#d8d2c6', lash: '#3a3028', lip: null, tilt: -.06, squint: .7, age: 1, red: .2 },
-  petta: { iris: '#4a8a86', brow: '#33251c', lash: '#1c130f', lip: '#b05c4c', tilt: .05, fem: 1 },
-  dongo: { iris: '#5a3f2a', brow: '#1f1712', lash: '#140e0a', lip: null, tilt: .02, squint: .86, wide: 1.12 },
-};
-const faces = faceAtlas(Object.entries(LOOK).map(([id, look]) => ({ id, look, head: (G[id + '_head'] || K[id + '_head']) })));
 
 // 四位主要人物閒著時的習慣動作，取自角色卡。A 為姿勢目標（1 為左手、-1 為右手），q 為動作程度，y 為骨盆高度
 const HABIT = {
@@ -26,12 +14,12 @@ const HABIT = {
   oren(A, T, q, y) { A.h[1].set(.17, y + .19 + Math.abs(Math.sin(T * 1.6)) * .05 * q, .27); A.z[1].set(.9, .1, .5); A.h[-1].set(-.2, y + .04, .14); A.z[-1].set(.3, .3, 1); A.hd[0] += q * .18; A.hd[2] += q * .1; }, // 掂水囊的重量
   sia(A, T, q, y) { A.h[1].set(.2, y - .1, .06); A.z[1].set(-.2, .1, 1); A.h[-1].set(lerp(-.2, -.24, q), y + lerp(-.12, -.01, q), lerp(.06, .28, q)); A.z[-1].set(.9, .1, .4); A.hd[0] += q * .3; A.hd[2] -= q * .16; }, // 掌心朝下聽震動
 };
-const MAIN = { talia: [.965, .93], baru: [.9, 1.22], oren: [1.0, 1.02], sia: [.93, .88] };
+/** 身高比例；披斗篷的人走路時手肘往外開 */
+const SIZE = { talia: .965, baru: .9, oren: 1, sia: .93, luka: 1.01, uma: .94, hakan: .95, petta: .95, dongo: 1.07 }, CAPE = ['talia', 'oren', 'sia'], who = (id, seed) => createPerson({ cast, id, scale: SIZE[id], seed, cape: CAPE.includes(id) });
 export function createTownsfolk({ id = 'oren' } = {}) {
-  if (!MAIN[id]) id = 'oren'; const [scale, w] = MAIN[id], p = createPerson({ G, id, faces, scale, w, seed: id.length * 1.7 }); p.arms = 'habit'; p.o.habit = HABIT[id]; let last = 0;
+  if (!HABIT[id]) id = 'oren'; const p = who(id, id.length * 1.7); p.arms = 'habit'; p.o.habit = HABIT[id]; let last = 0;
   return { group: p.group, person: p, pose(t, talk) { const dt = Math.min(.1, Math.max(0, t - last)); last = t; p.talk = talk ? 1 : 0; p.update(t, dt); } };
 }
-/** 有關節的鎮民；scale 為身高比例，w 與雕塑時的體寬一致 */
-const BODY = { luka: [1.01, 1.0], uma: [.94, 1.12], hakan: [.95, .96], petta: [.95, .95], dongo: [1.07, 1.2] };
-export const FOLK = Object.keys(BODY);
-export function createFolk(id) { const [scale, w] = BODY[id]; return createPerson({ G: K, id, faces, scale, w, seed: FOLK.indexOf(id) + 1 }); }
+/** 會走動、坐下與工作的鎮民 */
+export const FOLK = ['luka', 'uma', 'hakan', 'petta', 'dongo'];
+export const createFolk = id => who(id, FOLK.indexOf(id) + 1);

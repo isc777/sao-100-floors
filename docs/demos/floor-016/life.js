@@ -49,7 +49,7 @@ export function createLife({ scene, world, pools, floorAt, player, clock }) {
   const pack = new THREE.Object3D(); pack.position.set(-.17, 1.47, -.1); pack.rotation.set(.1, 0, .16); pack.scale.setScalar(1.1); world.attach(kit.basketSalt, pack, { near: 16, max: 60 });
   { const o = S.net.at(-.45, 0, 2.95), s = new THREE.Object3D(); s.position.set(...o); scene.add(s); world.attach(kit.stump, s, { near: 16, max: 90 }); }
 
-  for (const id of FOLK) { const q = createFolk(id), s = { x: 0, z: 0, r: .34, off: true }; Object.assign(q, { pos: q.group.position, yaw: 0, stops: [], i: 0, leg: false, wait: 0, held: false, solid: s, tell: 0 }); world.solids.push(s); scene.add(q.group); q.snap(1); pools.adopt(q.group, { near: 14 }); folk[id] = q; }
+  for (const id of FOLK) { const q = createFolk(id), s = { x: 0, z: 0, r: .34, off: true }; Object.assign(q, { pos: q.group.position, yaw: 0, stops: [], i: 0, leg: false, wait: 0, held: false, solid: s, tell: 0 }); world.solids.push(s); scene.add(q.group); q.snap(1); folk[id] = q; }
   const load = (q, v) => { if (q.id !== 'dongo') return; if (v) { q.group.add(pack); q.arms = 'hold'; q.o = { at: { '-1': [-.27, 1.6, .06, .9, .3, .2] } }; } else pack.removeFromParent(); };
   const ease = (q, s) => { q.leg = false; q.wait = s.sec * (.75 + Math.random() * .5); q.base = s.base; q.arms = s.arms; q.o = { ...s.o }; give(q, s); if (s.sec) load(q, false); };
   const place = (q, s) => { q.pos.copy(s.p); q.yaw = s.yaw; q.group.rotation.y = q.yaw; ease(q, s); q.snap(T + 3); };

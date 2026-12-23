@@ -1,0 +1,21 @@
+// 主角：骨架與動作沿用 docs/shared/avatar，只換上本層自己的模型 assets/hero.glb。劍掛在左腰，收劍時右手真的把劍送回劍鞘。第 16、33 層共用同一份。
+// ai_assisted: true，human_reviewed: false。
+import * as THREE from 'three';
+import { loadKiritoAvatar } from '../../shared/avatar/kirito-rig.js';
+
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), SWORD = { id: 'hero_sword', targetLength: .98, sheathColor: 0x4a2e1e, trimColor: 0xb07250 }, AT = v3(.195, .965, .085), DOWN = v3(.2, -.86, -.46).normalize();
+/** 載入主角並把劍鞘從背上移到左腰。模型讀不到時，共用載入器會自己退回預設主角，劍也留在背上 */
+export async function loadHero(url) {
+  const a = await loadKiritoAvatar({ form: 'relaxed', playerUrl: url, weaponPreset: SWORD, offhandPreset: null }), body = a.group.children[0]; let sk = null; a.group.traverse(o => { if (o.isSkinnedMesh) sk ||= o.skeleton; });
+  const i = sk ? sk.bones.findIndex(b => b.name === 'Pelvis') : -1, s = a.group.getObjectByName('KiritoBackSocketR'); if (i < 0 || !s) return a; body.position.x = body.position.z = 0; // 斗篷會把外框往後拉，中心要改以骨盆為準
+  const hip = a.hip = new THREE.Group(); new THREE.Matrix4().compose(AT, new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), DOWN), v3(1, 1, 1)).premultiply(sk.boneInverses[i]).decompose(hip.position, hip.quaternion, hip.scale); sk.bones[i].add(hip); hip.add(s); s.position.set(0, 0, 0); s.quaternion.identity(); return a;
+}
+/** 收劍：右手帶著劍伸到左腰，劍入鞘以後手才放開。每幀呼叫 update(dt, 想不想收)；want 變成 false 就中斷 */
+export function createSheath(avatar, reach) {
+  const p = v3(), f = v3(), t = v3(), q = new THREE.Quaternion(), pole = v3(-.9, -.5, .1); let k = 0;
+  return { get busy() { return k > 0; }, update(dt, want) {
+    if (!want || !avatar.hip || !reach.ok) { if (want) avatar.setForm('relaxed'); if (k > 0) { k = 0; reach.free(-1); } return; }
+    k += dt; avatar.hip.updateWorldMatrix(true, false); avatar.hip.getWorldPosition(p); avatar.group.getWorldQuaternion(q); t.copy(DOWN).applyQuaternion(q); f.set(.62, .1, .5).applyQuaternion(q); p.addScaledVector(t, -.13).addScaledVector(f, -.03); reach.to(-1, p, f, t, pole, .9);
+    if (k > .42) { avatar.setForm('relaxed', { animate: false }); reach.free(-1); k = 0; }
+  } };
+}
