@@ -35,8 +35,10 @@ export function bakeGlow(lamps, { x0, z0, x1, z1, cell = .75, walls = [] }) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = x0 + (i + .5) * cell, pz = z0 + (j + .5) * cell, dx = lx - px, dz = lz - pz, dh = dx * dx + dz * dz; if (dh > REACH * REACH || near.some(b => cut(lx, lz, px, pz, b))) continue; const f = 1 - (dh / (REACH * REACH)) ** 2, I = 17 * k * f * f / (dh + LOW), o = (j * w + i) * 4; S[o] += I; S[o + 1] += I * dx; S[o + 2] += I * dz; S[o + 3] += I * ly; }
   }
   const D = new Uint8Array(w * h * 4); for (let o = 0; o < S.length; o += 4) { const I = S[o]; D[o] = Math.min(255, Math.sqrt(I / PEAK) * 255); D[o + 1] = I ? (S[o + 1] / I / (REACH * 2) + .502) * 255 : 128; D[o + 2] = I ? (S[o + 2] / I / (REACH * 2) + .502) * 255 : 128; D[o + 3] = I ? (S[o + 3] / I + 2) / 14 * 255 : 82; }
-  const t = new THREE.DataTexture(D, w, h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; u.uGT.value = t; u.uGR.value.set(x0, z0, 1 / (w * cell), 1 / (h * cell)); return t;
+  const t = new THREE.DataTexture(D, w, h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; const g = { t, rect: new THREE.Vector4(x0, z0, 1 / (w * cell), 1 / (h * cell)) }; useGlow(g); return g;
 }
+/** 換一張夜燈圖（換到另一塊地時） */
+export function useGlow(g) { u.uGT.value = g.t; u.uGR.value.copy(g.rect); }
 /** 每格更新亮度：k 為入夜程度，t 用來讓火光微微晃動 */
 export function glowLevel(k, t = 0) { u.uGC.value.copy(WARM).multiplyScalar(k * (1 + Math.sin(t * 9.1) * .02 + Math.sin(t * 5.3 + 1) * .03)); }
 /** 天空的環境光要好幾秒才算得出來。先給一張同尺寸的漸層頂著，材質就不必因為環境光後來才出現而整批重新編譯。

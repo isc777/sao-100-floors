@@ -100,7 +100,7 @@ export function foliageMaterial() {
         #endif
         float w = aFree * (.35 + uWind * 1.6), g = sin(uT * .9 + o.x * .06 + o.z * .045) * .6 + .5; transformed.x += (sin(uT * 1.35 + o.x * .33 + o.y * .21) * .1 * g + sin(uT * 4.3 + o.x * 2.1 + o.z * 1.7) * .022) * w; transformed.z += (cos(uT * 1.13 + o.z * .37 + o.y * .17) * .085 * g + sin(uT * 3.7 + o.z * 2.3 + o.y) * .02) * w; transformed.y += sin(uT * 1.9 + o.x * .5 + o.z * .4) * .03 * w; }`);
     q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>\n${WP} uniform sampler2D uNz;`)
-      .replace('#include <map_fragment>', '{ vec4 a = texture2D(map, vMapUv); vec2 d = fwidth(vMapUv * vec2(2048., 1024.)); float l = max(0., log2(max(d.x, d.y))); diffuseColor.rgb *= a.rgb; diffuseColor.a = min(1., a.a * (1. + l * .22)); }')
+      .replace('#include <map_fragment>', '{ vec4 a = texture2D(map, vMapUv); vec2 d = fwidth(vMapUv * vec2(2048., 1024.)); float l = max(0., log2(max(d.x, d.y))); diffuseColor.rgb *= a.rgb; diffuseColor.a = min(1., a.a * (1. + l * .22)) * smoothstep(.5, 1.7, length(vWq - cameraPosition)); }') // 貼到鏡頭前的葉子讓開
       .replace('#include <color_fragment>', '{ float n = texture2D(uNz, vWq.xz * .021 + vWq.y * .006).g, n2 = texture2D(uNz, vWq.xz * .19 + vWq.y * .11).g; diffuseColor.rgb *= vColor.rgb * mix(vec3(.74, .88, .78), vec3(1.24, 1.1, .82), clamp(n * 1.5 - .25, 0., 1.)) * (.84 + .32 * n2); }')
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

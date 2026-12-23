@@ -47,9 +47,9 @@ export class Batch extends THREE.BatchedMesh {
   pick(renderer, eye, camera, shadow) {
     this.sync(renderer.info.render.frame); _e.setFromMatrixPosition(eye.matrixWorld); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), renderer.coordinateSystem);
     if (!shadow && this.scan-- <= 0) { this.scan = 12; for (const it of this.items) it.d = it.c.distanceTo(_e) - it.r; this.items.sort((a, b) => a.d - b.d); } // 近的先畫，省下被遮住的像素
-    const S = this._multiDrawStarts, C = this._multiDrawCounts, I = this._indirectTexture.image.data, G = this._geometryInfo, B = this.geometry.index.array.BYTES_PER_ELEMENT, mir = stats.mirror && !shadow, tiny = mir ? .013 : .0026; let n = 0; // 倒影裡看不出小東西與倒角
+    const S = this._multiDrawStarts, C = this._multiDrawCounts, I = this._indirectTexture.image.data, G = this._geometryInfo, B = this.geometry.index.array.BYTES_PER_ELEMENT, mir = stats.mirror && !shadow, tiny = mir ? .013 : .0026, side = _e.z < -700; let n = 0; // 倒影裡看不出小東西與倒角
     for (const it of this.items) {
-      if (!it.on || (shadow && it.shade < 0)) continue; const d = it.c.distanceTo(_e) - it.r; if (d > it.max || (d > 4 && it.r / d < tiny)) continue; if (shadow && d > stats.shadeFar) continue;
+      if (!it.on || (shadow && it.shade < 0) || it.c.z < -700 !== side) continue; const d = it.c.distanceTo(_e) - it.r; if (d > it.max || (d > 4 && it.r / d < tiny)) continue; if (shadow && d > stats.shadeFar) continue;
       _s.center.copy(it.c); _s.radius = it.r; if (!_f.intersectsSphere(_s)) continue; const k = d / stats.lod, g = G[shadow ? it.shade : it.mid < 0 ? (k < it.near ? it.hi : k < FAR ? it.lo : it.far) : k < it.near * .3 && !mir ? it.hi : k < it.near * .85 && !(mir && d > 0) ? it.mid : k < FAR ? it.lo : it.far]; if (!g.count) continue; S[n] = g.start * B; C[n] = g.count; I[n++] = it.slot;
     }
     this._multiDrawCount = n; this._indirectTexture.needsUpdate = true;

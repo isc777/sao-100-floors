@@ -2,6 +2,7 @@
 // 水面固定在 y = 0；深水約 -2.7 公尺，高過人頂。甲板與橋可以從底下經過（游泳或划船），所以查地面時要帶目前高度。
 // ai_assisted: true，human_reviewed: false。
 import { TOWN, ARENA, SALT, ISLES, LINKS, WORLD_R } from './data.js';
+import { maze, mazeHeight } from './mazeplan.js';
 
 const TAU = Math.PI * 2;
 export const DEEP = -1.2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
@@ -18,6 +19,7 @@ for (const [a, b] of LINKS) {
 LOGS.push({ ax: 2, az: -150, bx: 0, bz: -163, r: 1.3, top: .7 });
 
 export function height(x, z) {
+  if (z < -700) return mazeHeight(x, z); // 迷根林是另一塊地，離濕木林一公里
   const n = Math.sin(x * .043 + Math.sin(z * .031) * 1.9) * .5 + Math.sin(z * .057 + Math.sin(x * .027) * 1.7) * .5 + Math.sin(x * .13 + z * .11) * .16;
   let h = -2.7 + Math.sin(x * .21) * Math.cos(z * .19) * .2 + smooth(.12, .72, n) * 3.0;
   for (const [ix, iz, r] of ISLES) { const dx = x - ix, dz = z - iz; if (dx * dx + dz * dz > (r + 6) * (r + 6)) continue; const d = Math.hypot(dx, dz) + Math.sin(Math.atan2(dz, dx) * 3 + ix) * .9; if (d < r + 5) h = Math.max(h, .5 - smooth(r - 3.5, r + 4, d) * 3.2 + Math.sin(x * .7) * Math.sin(z * .6) * .1); }
@@ -71,6 +73,7 @@ export function createBody(solids, gate, roofs = []) {
     ready() { map = new Map(); fixed = solids.length; for (const s of solids) index(map, s, ...bounds(s)); tops = new Map(); for (const q of roofs) index(tops, q, ...bounds(q)); },
     /** head 為身高：船與划船的人比站著的人矮 */
     collide(p, r, head = 1.65) {
+      if (p.z < -700) return maze.push(p, r);
       let hit = false; for (let i = Math.floor((p.x - r) / CELL); i <= Math.floor((p.x + r) / CELL); i++) for (let j = Math.floor((p.z - r) / CELL); j <= Math.floor((p.z + r) / CELL); j++) { const l = map.get(i * 4096 + j); if (l) for (const s of l) if (push(p, r, s, head)) hit = true; }
       for (let i = fixed; i < solids.length; i++) if (push(p, r, solids[i], head)) hit = true;
       const d = Math.hypot(p.x, p.z); if (d > WORLD_R) { p.x *= WORLD_R / d; p.z *= WORLD_R / d; hit = true; }
@@ -87,6 +90,7 @@ export function createBody(solids, gate, roofs = []) {
     const near = at(tops, x, z); if (near) for (const q of near) { let h; if (q.f) { h = q.f(x, z); if (h === undefined) continue; } else if (q.r) { const d = Math.hypot(x - q.x, z - q.z); if (d > q.r + .15) continue; h = q.y + q.rise * (1 - d / q.r); } else { const [lx, lz] = local(q, x, z); if (Math.abs(lx) > q.hx + .15 || Math.abs(lz) > q.hz + .15) continue; h = q.y + q.rise * (q.slope ? (lz + q.hz) / (2 * q.hz) : 1 - Math.abs(lz) / q.hz); } if (y < h + .4 && y > h - .5) return true; } return false;
   }
   function blocks(x, y, z) {
+    if (z < -700) return y < 5.4 && maze.dist(x, z) > -.75;
     const near = at(map, x, z); if (near) for (const s of near) { if (s.off || s.base !== undefined || (s.top !== undefined && y > s.top + .2)) continue; if (s.hx !== undefined) { if (s.hx < .3 || s.hz < .3) continue; const [lx, lz] = local(s, x, z); if (Math.abs(lx) < s.hx + .25 && Math.abs(lz) < s.hz + .25) return true; } else if (s.r > .9 && y < 12 && Math.hypot(x - s.x, z - s.z) < s.r + .3) return true; }
     if (covered(x, y, z)) return true; const ad = Math.hypot(x - ARENA.x, z - ARENA.z); return ad > ARENA.r - 1 && ad < ARENA.r + 6 && y < 6 && !(Math.abs(x - ARENA.x) < 5 && z > ARENA.z);
   }
