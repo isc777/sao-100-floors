@@ -1,4 +1,4 @@
-// 《穿根競舟》：從東碼頭穿過三座樹根橋，划到西棧橋。四艘船、一面鼓；踩著鼓點下槳最快，按住不放則是穩穩地划。
+// 《穿根競舟》：從東碼頭穿過四座樹根橋，划到西棧橋。四艘船、一面鼓；踩著鼓點下槳最快，按住不放則是穩穩地划。
 // 船身物理和自由划船共用 boat.js。難度與獎金未經真人測試。ai_assisted: true，human_reviewed: false。
 import * as THREE from 'three';
 import { REGATTA } from './data.js';

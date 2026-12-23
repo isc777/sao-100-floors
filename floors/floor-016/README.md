@@ -110,5 +110,6 @@ human_reviewed: true
 | :--- | :--- |
 | [`boss.md`](./boss.md) | 鱷魚王琦利克 |
 | [`field-elite-strike-hermit.md`](./field-elite-strike-hermit.md) | 換殼隱者（@roblox01011） |
+| [`daily-life.md`](./daily-life.md) | 日常活動、鎮民作息與沼澤動物（AI 擴寫，待層主審閱） |
 | [`design-spec.yaml`](./design-spec.yaml) | 座標、Boss 與技術規格 |
 | [`archive/salt-vein-draft.md`](./archive/salt-vein-draft.md) | 初稿全文（@roblox01011） |
