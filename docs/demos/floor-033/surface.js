@@ -111,7 +111,7 @@ export function plainMaterial() {
 /** 內建的凹凸算式在表面與視線幾乎平行時會除以零，得到無效像素（NaN）；算不出來時改用原本的法線 */
 const BUMP = THREE.ShaderChunk.bumpmap_pars_fragment.replace(/normalize\( (dFd[xy])\( surf_pos\.xyz \) \)/g, 'bumpDir( $1( surf_pos.xyz ) )').replace('return normalize( abs( fDet ) * surf_norm - vGrad );', 'vec3 bn = abs( fDet ) * surf_norm - vGrad; float bl = dot( bn, bn ); return bl > 1e-12 ? bn * inversesqrt( bl ) : surf_norm;').replace('vec3 perturbNormalArb(', 'vec3 bumpDir( vec3 d ) { return d * inversesqrt( max( dot( d, d ), 1e-20 ) ); }\n\tvec3 perturbNormalArb(');
 /** 灰階表面（鏽鐵）：同一張兼作凹凸，顏色交給頂點色 */
-export function relief(name, { gain = 1.25, bump = 2.2, ...o } = {}) { const t = tex(name), m = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: bump, color: new THREE.Color(gain, gain, gain), vertexColors: true, roughness: .86, ...o }); 
+export function relief(name, { gain = 1.25, bump = 2.2, ...o } = {}) { const t = tex(name), m = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: bump, color: new THREE.Color(gain, gain, gain), vertexColors: true, roughness: .86, ...o });
   m.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <bumpmap_pars_fragment>', BUMP); }; m.customProgramCacheKey = () => 'relief'; return m;
 }
 
