@@ -14,17 +14,18 @@ const el = (tag, cls, parent, text) => { const e = document.createElement(tag); 
  *   { at: [{x, z, zh, en, say, foes, prop}], do, sec, verb }   走到每個地點動手；foes 會先跳出來，prop 是擺在那裡的東西；boat 為要在船上或水裡
  *   { kill: 種類, n, near }          打倒幾隻　　{ elite: {kind, x, z, tag, def} }   打倒有名字的一隻
  *   { on: 事件, test, n }            活動裡發生的事（fish、race、still、supper、ration…），test 回傳要加幾次
+ *   at 裡加 need 為只要做對幾處；某一處的 bad 為做錯的地方：不算數，照樣用掉，fx 是當場的後果
  *   at 的每一處可加 keep（任務期間一直擺著）或 put（做完才擺上去）；預設是做完就收走
- *   { haul: {from, to, n, sec, prop} }  限時搬東西　　{ escort: 誰, at, sec, foes }   帶人去每一處，守到對方做完
+ *   { haul: {from, to, n, sec, prop, hold, turn} }  限時搬東西（hold 扛的位置、turn 轉幾度）　　{ escort: 誰, at, sec, foes }   帶人去每一處，守到對方做完；不會說話的（馬）用 take 寫牽走的提示
  *   seek 為靠近幾公尺才顯示位置（要自己找的東西）
  *   { watch: (C, 看過的) => 代號, n, sec }  站定觀察　　{ riddle: {type…}, at | to }     解開機關
  *   { by: { 代號: [步驟…] } }        依先前的選擇走不同的路
  *   任務本身的 flag 在全部做完時寫入；每一步、每個選擇也可以有自己的 flag
  * @param {object} C 主程式的接口（見 main.js 的 HOOK）；C.pay 收 { id, col, items, flags } 或一串，同一個 id 只能發一次
- * @param {object} D { floor, quests, posts, items, places, traces }
+ * @param {object} D { floor, quests, posts, items, places, traces, solids, low 地面最低算到多高（有水的樓層為水面 0）, snd 有東西撲上來的聲音 }
  */
 export function createQuests(C, D) {
-  const { L, tr, P, save, persist, sound, vfx, toast, world } = C, Q = D.quests, byId = Object.fromEntries(Q.map(q => [q.id, q])), S = () => (save.side ||= { on: '', q: {}, perk: {} }), st = q => S().q[q.id];
+  const { L, tr, P, save, persist, sound, vfx, toast, world } = C, low = D.low ?? 0, startle = D.snd || 'splash', Q = D.quests, byId = Object.fromEntries(Q.map(q => [q.id, q])), S = () => (save.side ||= { on: '', q: {}, perk: {} }), st = q => S().q[q.id];
   const log = createQuestLog({ memoryOnly: C.dev, quests: defineQuests(Q.map(q => ({ floor: D.floor, id: q.id, title: q.zh, steps: q.steps.map(s => ({ id: s.id })), reward: { id: `reward-${q.id}` } }))) });
   const ctx = { save, spots: world.spots, done: id => !!S().q[id]?.end, did: (id, step) => { const s = S().q[id]; return !!s && (s.end || s.i > byId[id].steps.findIndex(a => a.id === step)); }, on: id => !!S().q[id], b: (id, k = 'b') => S().q[id]?.[k], perk: k => S().perk[k] }, val = v => (typeof v === 'function' ? v(ctx) : v), say = v => tr(val(v)), near = (p, r) => hyp(p.x - P.pos.x, p.z - P.pos.z) < r;
   const list = (q, s) => { const a = q.steps[s.i]; return !a ? [] : a.by ? a.by[s.b] || Object.values(a.by)[0] : [a]; }, cur = q => { const s = st(q); return s && !s.end ? list(q, s)[s.j] || null : null; }, stat = q => { const s = st(q); return s ? (s.end ? 'end' : 'on') : q.when && !q.when(ctx) ? 'shut' : 'open'; }, live = () => Q.filter(q => stat(q) === 'on');
@@ -69,15 +70,15 @@ export function createQuests(C, D) {
   const gauge = (text, k) => { meter.hidden = !text; if (text) { if (meterText.textContent !== text) meterText.textContent = text; meterBar.style.width = clamp(k, 0, 1) * 100 + '%'; } };
   function start(q, c, i, p) {
     const s = st(q); if (p.foes && !(s.clear ||= []).includes(i)) { if (!ring) ambush(q, i, p); else toast(L('先把牠們打退', 'Drive them off first')); return; }
-    const sec = P.boat ? .8 : c.sec || 1.6; work = { q, c, i, p, t: 0, sec, text: say(p.verb || c.verb) }; sound.play(c.snd || 'wood2'); if (P.boat) return;
+    const sec = P.boat ? .8 : c.sec || 1.6; work = { q, c, i, p, t: 0, sec, text: say(p.verb || c.verb) }; sound.play(p.snd || c.snd || 'wood2'); if (P.boat) return;
     C.stop(); P.act = sec + .08; P.busy = 'work'; if (hyp(p.x - P.pos.x, p.z - P.pos.z) > .3) P.yaw = Math.atan2(p.x - P.pos.x, p.z - P.pos.z); if (!P.swim) { C.avatar.setForm?.('relaxed', { animate: false }); C.avatar.playAction(p.do || c.do || 'KneelInspect', { duration: sec, loop: false }); }
   }
   function toil(dt) {
     if (!work) return; const w = work; if (P.dead || (!P.boat && P.busy !== 'work') || cur(w.q) !== w.c || hyp(w.p.x - P.pos.x, w.p.z - P.pos.z) > 6) { work = null; gauge(); return; }
-    w.t += dt; gauge(w.text, w.t / w.sec); if (w.t < w.sec) return; work = null; gauge(); const s = st(w.q); if (s.got.includes(w.i)) return; s.got.push(w.i); if (!P.boat && !P.swim) P.act = Math.min(P.act, .05); vfx.ripple?.(w.p.x, w.p.z, .5, .5); sound.play('good'); w.c.fx?.(C, w.p, w.i); if (w.p.say) C.card(tr(w.p.zh ? w.p : w.q), say(w.p.say), '', 6, 'side'); bump(w.q); dress();
+    w.t += dt; gauge(w.text, w.t / w.sec); if (w.t < w.sec) return; work = null; gauge(); const s = st(w.q); if (s.got.includes(w.i)) return; s.got.push(w.i); if (!P.boat && !P.swim) P.act = Math.min(P.act, .05); if (w.p.bad) { (w.p.fx || w.c.fx)?.(C, w.p, w.i); sound.play('thud'); toast(say(w.p.bad), 3.6); persist(); dress(); return; } vfx.ripple?.(w.p.x, w.p.z, .5, .5); sound.play('good'); w.c.fx?.(C, w.p, w.i); if (w.p.say) C.card(tr(w.p.zh ? w.p : w.q), say(w.p.say), '', 6, 'side'); bump(w.q); dress();
   }
   /** 有東西先撲上來：打倒了才能動手 */
-  function ambush(q, i, p) { ring = { q, i, p, list: [] }; sound.play('splash'); toast(p.warn ? say(p.warn) : L('有東西靠過來了！', 'Something is coming!')); pack(ring.list, p, p.foes); }
+  function ambush(q, i, p) { ring = { q, i, p, list: [] }; sound.play(startle); toast(p.warn ? say(p.warn) : L('有東西靠過來了！', 'Something is coming!')); pack(ring.list, p, p.foes); }
   function pack(out, p, { kind, n = 2, r = 6 }, from = Math.random() * 6) { for (let i = 0; i < n; i++) { const a = from + i / n * Math.PI * 2, m = C.spawnMob({ kind, x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r, summoned: true, temp: true }); m.aggro = true; m.state = 'rest'; m.t = 1.1; out.push(m); vfx.dust(m.pos.x, .3, m.pos.z, 1); } }
   const drop = l => { for (const m of l) if (C.mobs.includes(m) && !m.dead) C.removeMob(m); l.length = 0; };
   function fight() { if (!ring) return; if (ring.list.every(m => m.dead)) { const s = st(ring.q); (s.clear ||= []).push(ring.i); ring = null; persist(); toast(L('退走了，可以動手了', 'They are gone. You can get to work')); } else if (P.dead || !near(ring.p, 46)) { drop(ring.list); ring = null; } }
@@ -93,7 +94,7 @@ export function createQuests(C, D) {
 
   // ── 限時搬東西 ──
   const pack0 = new THREE.Object3D(), at = v3(), f1 = v3(), f2 = v3(), pole = v3(-.7, -.6, -.2), quat = new THREE.Quaternion();
-  function lift(q, c) { const h = c.haul; if (!haul) haul = { q, c, t: h.sec, off: null }; haul.held = true; pack0.position.set(...(h.hold || [-.2, 1.42, -.12])); pack0.rotation.set(.1, 0, .16); C.avatar.group.add(pack0); haul.off = world.attach(world.kit[h.prop], pack0, { near: 16, max: 60 }); P.load = 1; sound.play('creak'); draw(); }
+  function lift(q, c) { const h = c.haul; if (!haul) haul = { q, c, t: h.sec, off: null }; haul.held = true; pack0.position.set(...(h.hold || [-.2, 1.42, -.12])); pack0.rotation.set(.1, h.turn || 0, .16); C.avatar.group.add(pack0); haul.off = world.attach(world.kit[h.prop], pack0, { near: 16, max: 60 }); P.load = 1; sound.play('creak'); draw(); }
   function letGo() { if (!haul?.held) return; haul.held = false; haul.off(); pack0.removeFromParent(); P.load = 0; C.reach?.free(-1); }
   function lose(why) { const q = haul.q; letGo(); haul = null; st(q).n = 0; persist(); sound.play('thud'); toast(why, 3.4); draw(); }
   function carry(dt) {
@@ -113,11 +114,11 @@ export function createQuests(C, D) {
     if (p.at < 0) { const i = spots(c).findIndex((o, k) => !s.got.includes(k) && near(o, 6) && hyp(o.x - f.pos.x, o.z - f.pos.z) < 7); if (i >= 0) { p.at = i; p.t = 0; p.wave = 0; toast(say(spots(c)[i].hail || c.hail)); } }
     if (p.at >= 0) {
       const o = spots(c)[p.at], d = hyp(o.x - f.pos.x, o.z - f.pos.z); if (d > .5 && p.t <= 0) step(o.x, o.z, 3.4, dt); else {
-        still = true; const away = !near(o, 17); if (!away) p.t += dt; gauge(away ? L('走遠了，那邊停下來了', 'Too far. The work has stopped') : say(o.verb || c.verb), p.t / c.sec); const w = c.foes?.waves || [0, .5]; if (c.foes && p.wave < w.length && p.t / c.sec >= w[p.wave]) { p.wave++; sound.play('splash'); pack(p.list, o, c.foes); }
+        still = true; const away = !near(o, 17); if (!away) p.t += dt; gauge(away ? L('走遠了，那邊停下來了', 'Too far. The work has stopped') : say(o.verb || c.verb), p.t / c.sec); const w = c.foes?.waves || [0, .5]; if (c.foes && p.wave < w.length && p.t / c.sec >= w[p.wave]) { p.wave++; sound.play(startle); pack(p.list, o, c.foes); }
         if (p.t >= c.sec) { s.got.push(p.at); gauge(); if (o.say) C.card(tr(o), say(o.say), '', 6, 'side'); p.at = -1; p.way = [[P.pos.x, P.pos.z]]; sound.play('good'); bump(q); if (!party) return; }
       }
     } else if (gap > 2.5 && p.way.length) { while (p.way.length > 1 && hyp(p.way[0][0] - f.pos.x, p.way[0][1] - f.pos.z) < .6) p.way.shift(); const [x, z] = p.way[0]; step(x, z, clamp(gap * .9, 1.4, gap > 8 ? 6.9 : 5.4), dt, p.way.length > 1 ? 99 : 3); } else still = true;
-    if (still) p.speed *= Math.exp(-dt * 9); f.pos.y += (Math.max(-.45, C.floorAt(f.pos.x, f.pos.z, f.pos.y + .5)) - f.pos.y) * Math.min(1, dt * 12); const g = f.p, busy = p.at >= 0 && still; g.base = p.speed > (g.base === 'run' ? 2.1 : 2.6) ? 'run' : p.speed > .15 ? 'walk' : 'stand'; g.speed = p.speed; const arms = busy ? c.arms || 'wipe' : 'relax'; if (g.arms !== arms) { g.arms = arms; g.o = { ...(busy ? c.pose || { top: .5 } : {}) }; } f.g.position.copy(f.pos); f.g.rotation.y = p.yaw; f.turn?.(p.yaw);
+    if (still) p.speed *= Math.exp(-dt * 9); f.pos.y += (Math.max(low - .45, C.floorAt(f.pos.x, f.pos.z, f.pos.y + .5)) - f.pos.y) * Math.min(1, dt * 12); const g = f.p, busy = p.at >= 0 && still; g.base = p.speed > (g.base === 'run' ? 2.1 : 2.6) ? 'run' : p.speed > .15 ? 'walk' : 'stand'; g.speed = p.speed; const arms = busy ? c.arms || 'wipe' : 'relax'; if (g.arms !== arms) { g.arms = arms; g.o = { ...(busy ? c.pose || { top: .5 } : {}) }; } f.g.position.copy(f.pos); f.g.rotation.y = p.yaw; f.turn?.(p.yaw);
   }
 
   // ── 站定觀察 ──
@@ -141,7 +142,7 @@ export function createQuests(C, D) {
   const tags = Array.from({ length: 14 }, () => { const e = C.label('qm'); el('b', '', e); el('span', '', e); e.style.display = 'none'; return e; }), speakers = [...new Set([...Q.map(q => q.from), ...Q.flatMap(q => q.steps.flatMap(a => (a.by ? Object.values(a.by).flat() : [a]))).flatMap(c => [c.to, c.escort])])].filter(Boolean);
   function gather() {
     const out = []; for (const id of speakers) { const m = mood(id), w = m && (seat(id) || pos(D.posts[id])); if (w) out.push({ x: w.x, y: (w.y ?? C.floorAt(w.x, w.z)) + (w.h || 2.4), z: w.z, cls: m, s: m === 'new' ? '！' : '？', t: '', max: 46, side: w.side }); }
-    for (const q of live()) { const on = S().on === q.id; for (const g of goals(q)) { if (g.who) continue; const d = hyp(g.x - P.pos.x, g.z - P.pos.z); if (!on && d > 18) continue; out.push({ x: g.x, y: (g.y ?? Math.max(0, C.floorAt(g.x, g.z))) + (g.h || 1.5), z: g.z, cls: on ? 'now' : 'also', s: '◆', t: d < 13 ? g.name || '' : L(`${Math.round(d)} 公尺`, `${Math.round(d)} m`), max: on ? 170 : 20, d }); } }
+    for (const q of live()) { const on = S().on === q.id; for (const g of goals(q)) { if (g.who) continue; const d = hyp(g.x - P.pos.x, g.z - P.pos.z); if (!on && d > 18) continue; out.push({ x: g.x, y: (g.y ?? Math.max(low, C.floorAt(g.x, g.z))) + (g.h || 1.5), z: g.z, cls: on ? 'now' : 'also', s: '◆', t: d < 13 ? g.name || '' : L(`${Math.round(d)} 公尺`, `${Math.round(d)} m`), max: on ? 170 : 20, d }); } }
     marksAt = out.sort((a, b) => hyp(a.x - P.pos.x, a.z - P.pos.z) - hyp(b.x - P.pos.x, b.z - P.pos.z)).slice(0, tags.length);
   }
   function show() { const off = C.busy(); tags.forEach((e, i) => { const m = off ? null : marksAt[i]; if (!m) { e.style.display = 'none'; return; } if (!C.place(e, m.x, m.y + Math.sin(T * 2.4 + i) * .06, m.z, m.max)) return; const c = 'qm ' + m.cls; if (e.className !== c) e.className = c; if (e.firstChild.textContent !== m.s) e.firstChild.textContent = m.s; if (e.lastChild.textContent !== m.t) e.lastChild.textContent = m.t; }); }
@@ -152,7 +153,7 @@ export function createQuests(C, D) {
   function target() {
     if (work || quiet()) return null; let best = null, d0 = 1e9; const offer = (p, r, text, run, id) => { const d = hyp(p.x - P.pos.x, p.z - P.pos.z); if (d < r && d < d0 && Math.abs((p.y ?? P.pos.y) - P.pos.y) < 2.6) { d0 = d; best = { kind: 'quest', o: { id }, text, run }; } };
     for (const q of live()) { const c = cur(q), s = st(q); if (c.haul) { const p = haul?.held ? c.haul.to : c.haul.from; offer(p, p.r || 2.1, say(p.verb), () => { if (!haul?.held) lift(q, c); else { letGo(); C.avatar.playAction('HandoverItem', { duration: .7 }); sound.play('wood'); bump(q); } }, q.id); } else if (c.riddle) { if (c.at) for (const p of spots(c)) offer(p, p.r || 2, say(p.verb || c.verb), () => solve(q, c), q.id); }
-      else if (c.at && !c.escort) spots(c).forEach((p, i) => { if (s.got.includes(i) || (c.boat && !P.boat && !P.swim)) return; offer(p, P.boat ? 4.2 : p.r || c.r || 2, `${say(p.verb || c.verb)}${p.zh ? `${L('：', ': ')}${tr(p)}` : ''}`, () => start(q, c, i, p), `${q.id}-${i}`); }); }
+      else if (c.take && !party) { const w = seat(c.escort); if (w) offer(w, 2.8, say(c.take), () => join(q, c), q.id); } else if (c.at && !c.escort) spots(c).forEach((p, i) => { if (s.got.includes(i) || (c.boat && !P.boat && !P.swim)) return; offer(p, P.boat ? 4.2 : p.r || c.r || 2, `${say(p.verb || c.verb)}${p.zh ? `${L('：', ': ')}${tr(p)}` : ''}`, () => start(q, c, i, p), `${q.id}-${i}`); }); }
     if (!P.boat) for (const [id, w] of Object.entries(D.posts)) { const p = pos(w); offer(p, p.r || 2.2, say(p.verb), () => post(id), 'post-' + id); }
     return best;
   }
