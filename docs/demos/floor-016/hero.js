@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { loadKiritoAvatar } from '../../shared/avatar/kirito-rig.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), SWORD = { id: 'hero_sword', targetLength: .98, sheathColor: 0x4a2e1e, trimColor: 0xb07250 }, AT = v3(.195, .965, .085), DOWN = v3(.2, -.86, -.46).normalize();
-/** 甲片的底色偏藍，在戶外又反射天空，會像上了藍漆。只把「偏藍的金屬」拉回銀色，銅邊、布料與護目鏡的藍綠鏡片不動 */
+/** 甲片的底色偏藍，在戶外又反射天空，會像上了藍漆。只把「偏藍的金屬」拉回銀色，銅邊、布料與護目鏡的藍綠鏡片不動；反射進來的藍天和綠林也收掉大半顏色 */
 function silver(m) {
   if (!m.isMeshStandardMaterial || m.userData.silver) return; m.userData.silver = true; const old = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m);
-  m.onBeforeCompile = (q, r) => { old?.call(m, q, r); q.fragmentShader = q.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .5, .2))) * vec3(1.16, 1.02, .84), smoothstep(.08, .4, metalnessFactor) * smoothstep(-.02, .05, diffuseColor.b - diffuseColor.r) * (1. - smoothstep(.02, .1, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * .8)) * step(diffuseColor.r, diffuseColor.g * .6)));'); }; m.customProgramCacheKey = () => (key?.() || '') + 'silver';
+  m.onBeforeCompile = (q, r) => { old?.call(m, q, r); q.fragmentShader = q.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  float plate = smoothstep(.08, .4, metalnessFactor) * smoothstep(-.02, .05, diffuseColor.b - diffuseColor.r) * (1. - smoothstep(.02, .1, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * .8)) * step(diffuseColor.r, diffuseColor.g * .6));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .5, .2))) * vec3(1.16, 1.02, .84), plate);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(.3, .5, .2))) * vec3(1.05, 1., .94), plate * .8);'); }; m.customProgramCacheKey = () => (key?.() || '') + 'silver';
 }
 /** 載入主角並把劍鞘從背上移到左腰。模型讀不到時，共用載入器會自己退回預設主角，劍也留在背上 */
 export async function loadHero(url) {
