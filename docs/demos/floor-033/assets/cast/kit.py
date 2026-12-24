@@ -69,7 +69,7 @@ def beard(m, src, col, style='full', length=1., seed=2, stache=1.):
     """一束束的動畫風鬍子：沿下顎兩排毛束＋八字鬍；底色由 head.paint 的同一個遮罩畫在臉上"""
     s = head.SPOT[src]; mx, my = s['mouth']; ch = s['chin']; g = np.random.default_rng(seed); k = (m.src == SRC.index(src)) & (m.W[:, IX['Head']] > .4) & (m.P[:, 2] > -.02) & (m.P[:, 1] < my + .09); P = m.P[k] - [mx, 0, 0]; A = np.degrees(np.arctan2(P[:, 0], P[:, 2])); rr = np.hypot(P[:, 0], P[:, 2]); o = []
     def at(th, y):
-        for w in (1., 1.8, 3.2, 6.): q = (np.abs(A - th) < 7 * w) & (np.abs(P[:, 1] - y) < .007 * w); 
+        for w in (1., 1.8, 3.2, 6.): q = (np.abs(A - th) < 7 * w) & (np.abs(P[:, 1] - y) < .007 * w);
         for w in (1., 1.8, 3.2, 6.):
             q = (np.abs(A - th) < 7 * w) & (np.abs(P[:, 1] - y) < .007 * w)
             if q.sum() > 4: break
@@ -106,7 +106,7 @@ def hat(prof, col, band=None, y=1.60, c=(0, .0), rx=1., rz=1.12, tilt=-6, curl=.
     m = join(o); m.P = rot(m.P, 'x', tilt) + [c[0], y, c[1]]; m.N = rot(m.N, 'x', tilt); return m
 def box(c, sz, col, w, rx=0, ry=0, rz=0, b=.004, rough=.7, metal=0., tag=0, dec=.3):
     """小方塊：切角"""
-    h = np.array(sz) / 2; v = []; 
+    h = np.array(sz) / 2; v = [];
     for sx in (-1, 1):
         for sy in (-1, 1):
             for sz_ in (-1, 1):
@@ -163,7 +163,7 @@ def leaf(root, tip, wd, col, w='Head', curl=.12, n=9, tag=1):
 def hang(m, at, w=None): m.P = m.P + np.asarray(at); return m
 def plates(at, n=3, col=(176, 112, 74), w='Pelvis', sz=(.026, .050, .003), fan=9, ry=0):
     """一串量水銅牌：上端穿環，牌面有刻線"""
-    o = []; 
+    o = [];
     for i in range(n):
         q = box((0, -sz[1] / 2 - .006, .0036 * i), sz, np.array(col) * (.9 + .1 * i), w, b=.0022, rough=.36, metal=.92); m = [q]; m += [box((0, -.014 - .008 * j, .0036 * i + sz[2] / 2 + .0002), (sz[0] * (.62 if j % 2 else .42), .0014, .0010), (70, 40, 28), w, b=.0003, rough=.6, metal=.4) for j in range(5)]; q = join(m); q.P = rot(q.P, 'z', (i - (n - 1) / 2) * fan); q.N = rot(q.N, 'z', (i - (n - 1) / 2) * fan); o.append(q)
     a = np.arange(14) / 14 * 2 * np.pi; o.append(acc(*sweep(np.stack([np.cos(a) * .0085, np.sin(a) * .0085 - .004, np.full(14, .004)], 1), circ(6, .0014), up=np.tile([0, 0, 1.], (14, 1)), closed=True), (196, 150, 62), .3, .95, w, 0, dec=.2)); m = join(o); m.P = rot(m.P, 'y', ry) + np.asarray(at); m.N = rot(m.N, 'y', ry); return m

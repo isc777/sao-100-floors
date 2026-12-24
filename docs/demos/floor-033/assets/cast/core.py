@@ -81,7 +81,7 @@ def decimate(P, F, target, imp=None, factor=1.):
     e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); m = e.to_mesh(); m.calc_loop_triangles(); V = np.empty(len(m.vertices) * 3, 'f4'); m.vertices.foreach_get('co', V); T = np.empty(len(m.loop_triangles) * 3, 'i4'); m.loop_triangles.foreach_get('vertices', T); return V.reshape(-1, 3).astype('f8'), T.reshape(-1, 3).astype('i8')
 def vox(v, p, h=.005):
     """三維小方格平均：去掉遮罩雜點"""
-    out = np.zeros(len(v)); 
+    out = np.zeros(len(v));
     for o in (0., .5):
         q = np.floor(p / h + o).astype('i8') + 4096; k = q[:, 0] * 8192 * 8192 + q[:, 1] * 8192 + q[:, 2]; _, i = np.unique(k, return_inverse=True); i = i.ravel(); out += (np.bincount(i, v) / np.bincount(i))[i] / 2
     return out
