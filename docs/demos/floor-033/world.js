@@ -12,6 +12,8 @@ import { createSigns } from './signs.js';
 import { buildTown } from './town.js';
 import { buildSaloon, swingDoors, GALLERY } from './saloon.js';
 import { buildRange } from './yard.js';
+import { buildWaterworks } from './waterworks.js';
+import { maze, mazeHeight } from './mazeplan.js';
 import { boulder, mesa, sweep, saguaro, pricklyPear, skeleton, drift, BELL } from './props.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -21,6 +23,7 @@ function mulberry(seed) {
 }
 
 export function height(x, z) {
+  if (z < -700) return mazeHeight(x, z);
   const dune = 2.6 * Math.sin(x * .031 + Math.sin(z * .017) * 1.6) + 1.9 * Math.sin(z * .041 + x * .013)
     + 4.2 * (1 - Math.abs(Math.sin((x * .55 + z) * .023 + Math.sin(x * .02) * .8))) - 1.4;
   const town = smooth(.95, 1.7, Math.hypot((x - TOWN.x) / TOWN.rx, (z - TOWN.z) / TOWN.rz));
@@ -240,10 +243,19 @@ export function buildWorld(scene) {
   // 盆地邊緣：低矮的岩棚圍住可走的範圍，缺口望得到更遠的沙海
   for (let i = 0; i < 64; i++) { const a = i / 64 * 6.283 + (Q() - .5) * .06, d = 268 + Q() * 18, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.sin(i * 1.7) > .55) continue; const s = 9 + Q() * 11, hh = s * (.5 + Q() * .5); B.add('rock', cliff[i % 3], [x, height(x, z) + hh * .1, z], { scale: [s, hh, s * (.7 + Q() * .4)], rot: [(Q() - .5) * .2, -a + Q(), (Q() - .5) * .2], color: [0xd08a5c, 0xe0a070, 0xc47c50][i % 3] }); }
 
-  for (const m of Object.values(mats)) lampLit(m); mats.glass = mats.window; const out = B.flush(scene, mats, { max: { sign: 90, window: 150, pane: 60 }, receive: { ember: false, lamp: false, far: false, pane: false }, order: { sand: 2, far: 3 } }); // 地面最後畫，被房子遮住的部分就不必算
+  // ── 舊蓄水道：離荒漠很遠的另一塊地，由鬥場南口轉場進出 ──
+  const later = [], lair = buildWaterworks({ ...ctx, tower, girder, later, bell(geo, m, [r, g, b]) { const it = bellB.put({ hi: geo, near: 1e9, max: 82, matrix: m }); bellB.setColorAt(it.slot, new THREE.Color(r, g, b)); } }), plugWall = { x: 0, z: -166.4, hx: 5.9, hz: 2.4 }; solids.push(plugWall);
+
+  for (const m of Object.values(mats)) lampLit(m); lampLit(lair.sand.material); mats.glass = mats.window; const out = B.flush(scene, mats, { max: { sign: 90, window: 150, pane: 60 }, receive: { ember: false, lamp: false, far: false, pane: false }, order: { sand: 2, far: 3 } }); // 地面最後畫，被房子遮住的部分就不必算
+  /** 把零件組掛到會動的節點上，直接用靜物的同一批繪製；回傳拆除函式 */
+  const attach = (pf, node, { near = 30, max = 1e9, shadow = true } = {}) => { const got = pf.parts.filter(p => out[p.key]).map(p => [out[p.key], out[p.key].put({ hi: p.hi, mid: p.mid, lo: p.lo, far: p.far, shade: null, near, max, node })]); if (shadow && pf.shade && out.shade) { const g = pf.shadeGeo ||= pf.shade.geometry ? pf.shade.geometry() : null; if (g && g.index.count) got.push([out.shade, out.shade.put({ hi: g, near: 1e9, max, node })]); } return () => got.forEach(([b, it]) => b.drop(it)); };
+  for (const [pf, node, o] of later) attach(pf, node, o);
+  // 水道的高度圖：中心離這裡剛好是整數張，貼圖重複鋪就會對上
+  const at3 = i => [(i % 291) * 2 - 290 + maze.x, Math.floor(i / 291) * 2 - 290 + maze.z], map2 = heightMap({ attributes: { position: { getX: i => at3(i)[0], getZ: i => at3(i)[1], getY: i => { const [x, z] = at3(i); return Math.hypot(x - maze.x, z - maze.z) > 170 ? 7 : height(x, z); } } } }, 290, 580, (x, z) => { const d = maze.dist(x, z); return d > -1 && d < 1 ? .5 : d > 3.6 && d < 40 ? .3 : 0; }); map2.t.wrapS = map2.t.wrapT = THREE.RepeatWrapping; let glow1, glow2, region = 0; const door = { k: 0 };
   // 街燈、窗光與火盆烘成夜燈圖；窗光由窗玻璃的頂點往外推一步
   { const g = out.window.geometry, V = g.attributes.position, C = g.attributes.color, W = g.attributes.normal, spill = []; for (let i = 0; i < V.count; i++) if (C.getY(i) > .5 && V.getY(i) < 9 && (W.getX(i) || W.getZ(i))) spill.push([V.getX(i) + W.getX(i) * 1.3, V.getY(i), V.getZ(i) + W.getZ(i) * 1.3, 'spill', .1]);
-    bakeGlow([...lamps.filter(l => l[3] !== 'in').map(l => [l[0], l[1], l[2], l[3], (l[4] || 1) * (l[3] === 'fire' ? .7 : 1.1)]), ...spill], { x0: -165, z0: -215, x1: 95, z1: 165, walls: solids.filter(s => !s.r && !s.top && !s.base) }); }
+    glow2 = bakeGlow(lamps.filter(l => l[2] < -700).map(l => [l[0], l[1], l[2], l[3], (l[4] || 1) * (l[3] === 'fire' ? .7 : 1.1)]), { x0: maze.x - 100, z0: maze.z - 100, x1: maze.x + 100, z1: maze.z + 100 });
+    glow1 = bakeGlow([...lamps.filter(l => l[3] !== 'in').map(l => [l[0], l[1], l[2], l[3], (l[4] || 1) * (l[3] === 'fire' ? .7 : 1.1)]), ...spill], { x0: -165, z0: -215, x1: 95, z1: 165, walls: solids.filter(s => !s.r && !s.top && !s.base) }); }
   // 爐火與屋內的燈要有閃爍和反光：動態光最多四盞，換燈時先淡出再淡入，不會突然跳亮
   const lights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xffc890, 0, 19, 1.5); l.userData = { at: null, k: 0 }; scene.add(l); return l; }); let lampT = 0, key = null; const setKey = (p, k = 1) => { key = p ? [p.x, p.y, p.z, 'key', k] : null; lampT = 0; }; // key：比賽時替主角補的一盞燈
   function lampUpdate(dt, t, cam, night, inside) {
@@ -273,6 +285,7 @@ export function buildWorld(scene) {
   const g1 = GALLERY, sal = rooms.find(q => q.id === 'saloon');
   /** 鏡頭能不能站在這一點：在屋裡時留在同一間，屋外則把每棟房子當實心 */
   const blocks = (x, y, z, room) => {
+    if (z < -700) return maze.dist(x, z) > -.12 && y < 7.4;
     if (room) { const m = .32; if (x < room.x0 + m || x > room.x1 - m || z < room.z0 + m || z > room.z1 - m || y > room.y1) return true; if (room !== sal) return false; const deep = Math.abs(x - spots.saloon.door.x) > 8.6; return deep && Math.abs(y - g1) < .42; }
     for (const q of rooms) if (q.block && x > q.x0 - .25 && x < q.x1 + .25 && z > q.z0 - .25 && z < q.z1 + .25 && y < q.y1 + 2) return true;
     if (y > 9) return false; for (const s of solids) { if (s.off || (s.top !== undefined && y > s.top + .2) || s.base) continue; if (s.r ? s.r > 1.5 && Math.hypot(x - s.x, z - s.z) < s.r + .3 : s.hx > .3 && s.hz > .3 && Math.abs(x - s.x) < s.hx + .25 && Math.abs(z - s.z) < s.hz + .25) return true; } return false;
@@ -281,8 +294,11 @@ export function buildWorld(scene) {
   /** 腳下高度：沙地、棧道、台階、樓梯與迴廊；y 為目前高度，只踩得上比自己高半步以內的面 */
   const floorAt = (x, z, y = 0) => { let h = height(x, z); for (const d of decks) { let t; if (d.r) { if (Math.hypot(x - d.cx, z - d.cz) > d.r) continue; t = d.y; } else { if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) continue; t = d.ramp ? d.y0 + (d.y1 - d.y0) * clamp((x - d.ax) / (d.bx - d.ax)) : d.y; } if (t > h && t <= y + .62) h = t; } return h; };
   return {
-    setKey, solids, decks, rooms, spots, bells, pillars, storm, wind, mats, kit, signs, lit, lamps, lights, batches: out, floorAt, blocks, roomAt: inRoom,
+    setKey, solids, decks, rooms, spots, bells, pillars, storm, wind, mats, kit, signs, lit, lamps, lights, batches: out, floorAt, blocks, roomAt: inRoom, attach, lair, door, get region() { return region; },
+    /** 荒漠 0、舊蓄水道 1：換掉草的高度圖與夜燈圖 */
+    setRegion(k) { region = k; tufts.land((k ? map2 : map).t); useGlow(k ? glow2 : glow1); lair.sand.visible = !!k; },
     collide(p, r) {
+      if (p.z < -700) { maze.push(p, r); return; } plugWall.off = !lair.plug.visible;
       const y = p.y; for (const s of solids) { if (s.off || (s.top !== undefined && y > s.top - .12) || (s.base !== undefined && y + 1.65 < s.base)) continue;
         if (s.r) { const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m && d > 1e-4) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } } else {
           const dx = p.x - s.x, dz = p.z - s.z, ox = s.hx + r - Math.abs(dx), oz = s.hz + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += ox * Math.sign(dx || 1); else p.z += oz * Math.sign(dz || 1); } } }
@@ -294,10 +310,10 @@ export function buildWorld(scene) {
     update(dt, t, cam, night, player, light) {
       camP.copy(cam); doorHook = player; mats.cloth.userData.tick(t, .35 + storm.v * 1.2 + Math.abs(wind.v) * .06); storm.v += (storm.target - storm.v) * Math.min(1, dt * .8);
       if ((wind.t -= dt) < 0) { wind.t = 7 + Math.random() * 9; if (!wind.hold) wind.to = (Math.random() < .7 ? 1 : -1) * (.6 + Math.random() * 3.2); } wind.v += (wind.to - wind.v) * Math.min(1, dt * .7); // 街上的陣風，旗子、風車與投擲賽共用
-      for (const f of movers) f(dt, t); tufts.update(t * (1 + storm.v * .3), cam, player, .4 + storm.v * 1.1);
+      lair.lid.position.y = -4.2 * door.k * door.k; lair.lid.visible = door.k < .97; if (region) lair.tick(t); for (const f of movers) f(dt, t); tufts.update(t * (1 + storm.v * .3), cam, player, .4 + storm.v * 1.1);
       const a = dust.geometry.attributes.position, w = 5 + storm.v * 22;
       for (let i = 0; i < N; i++) { let x = a.getX(i) + dt * w * (.6 + i % 5 * .16), y = a.getY(i) + Math.sin(t * 1.3 + i) * dt * .5, z = a.getZ(i) + dt * w * .22; if (x - cam.x > 30) x -= 60; if (x - cam.x < -30) x += 60; if (z - cam.z > 30) z -= 60; if (z - cam.z < -30) z += 60; a.setXYZ(i, x, y, z); } a.needsUpdate = true;
-      const room = inRoom(player.x, player.z), inside = room?.id === 'saloon'; dust.visible = !inside; dust.position.y = height(cam.x, cam.z); dust.material.opacity = .38 + storm.v * .5; dust.material.size = .06 + storm.v * .09;
+      const room = inRoom(player.x, player.z), inside = room?.id === 'saloon'; dust.visible = !inside; dust.position.y = region ? player.y : height(cam.x, cam.z); dust.material.opacity = .38 + storm.v * .5; dust.material.size = .06 + storm.v * .09;
       for (const m of weeds) { m.position.x += m.userData.v * dt; m.rotation.z -= m.userData.v * dt * 2; if (m.position.x > 70) m.position.x = -70; m.position.y = height(m.position.x, m.position.z) + .5 + Math.abs(Math.sin(t * 2.2 + m.position.z)) * .35; m.visible = Math.abs(m.position.x) < 10 || Math.abs(m.position.x) > 30 || m.position.z < 30; }
       mats.window.userData.u.uNight.value = night; mats.lamp.color.setScalar(.3 + night * 1.5); glowLevel(night * (inside ? .5 : 1), t); lampUpdate(dt, t, cam, night, inside); if (light) { mats.far.userData.light(light.sun, light.hemi, light.fog); haze.material.color.copy(light.fog.color); haze.position.set(cam.x, 0, cam.z); }
     },

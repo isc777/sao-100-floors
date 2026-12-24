@@ -1,5 +1,6 @@
 // 第 33 層的版面、文字與數值。ai_assisted: true，human_reviewed: false。
 // 層主構想（Issue #152）：荒漠的廢墟城市、西部小鎮主城、毒蠍、巨型飛行昆蟲與地面爬蟲、乾燥鐵鏽味的風、砂岩。
+import { maze, CAMP } from './mazeplan.js';
 export const LANG = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh';
 export const tr = v => (v && typeof v === 'object' && !Array.isArray(v) ? v[LANG] ?? v.zh : v);
 
@@ -9,10 +10,16 @@ export const ARENA = { x: 0, z: -205, r: 34 };
 export const MINE = { x: -128, z: 12 };
 export const SPAWN = { x: 0, z: 119 };
 
+/** 舊蓄水道在另一塊地上（z 小於 -700），渠口營地是裡面唯一的安全區 */
+export const inMaze = (x, z) => z < -700, inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z) < 9.6 && maze.dist(x, z) < 1;
+export const isSafe = (x, z) => inTown(x, z) || inCamp(x, z);
+
 export const ZONES = [
+  { id: 'camp', name: { zh: '渠口營地', en: 'Canal-head Camp' }, sub: { zh: '安全區・舊蓄水道入口', en: 'Safe zone' }, test: inCamp },
+  { id: 'maze', name: { zh: '舊蓄水道', en: 'The Old Waterworks' }, sub: { zh: '迷宮・五窩蟲的地盤', en: 'Labyrinth' }, test: inMaze },
   { id: 'town', name: { zh: '鏽風鎮', en: 'Rustwind' }, sub: { zh: '安全區・西部小鎮', en: 'Safe zone' }, test: (x, z) => inTown(x, z) },
   { id: 'arena', name: { zh: '沉鐘鬥場', en: 'Sunken Bell Arena' }, sub: { zh: '守層 Boss', en: 'Floor boss' }, test: (x, z) => Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 4 },
-  { id: 'ruins', name: { zh: '沉沙廢都', en: 'The Sunken City' }, sub: { zh: '圈外・迷宮區', en: 'Labyrinth' }, test: (x, z) => z < -58 && Math.abs(x) < 95 },
+  { id: 'ruins', name: { zh: '沉沙廢都', en: 'The Sunken City' }, sub: { zh: '圈外', en: 'Field' }, test: (x, z) => z < -58 && Math.abs(x) < 95 },
   { id: 'mine', name: { zh: '沉岩礦坑', en: 'Deeprock Mine' }, sub: { zh: '圈外', en: 'Field' }, test: (x, z) => Math.hypot(x - MINE.x, z - MINE.z) < 34 },
   { id: 'waste', name: { zh: '鏽風荒漠', en: 'Rustwind Wastes' }, sub: { zh: '圈外', en: 'Field' }, test: () => true },
 ];
@@ -62,14 +69,15 @@ export const LINES = {
     { zh: '風裡那股鐵鏽味，是上頭的鋼骨在掉皮。聞久了就不覺得了，聞不到的那天才該擔心。先幫我清掉鎮外的東西：巨蜂三隻，沙地爬蟲三隻。', en: 'That rust on the wind is the castle frame shedding above us. Clear the road first: three wasps, three crawlers.' },
     { zh: '還沒清完。蜂在半空，看牠抬腹就閃開；爬蟲貼著沙走，等牠立起來再打。', en: 'Not done yet. Dodge when a wasp lifts its tail. Wait for a crawler to rear up.' },
     { zh: '路上安靜多了。去對街找伊萊拿解毒劑，再往北。沒帶藥的人，我一個都不放行。', en: 'Quieter already. Get antidotes from Eli across the street before you go north.' },
-    { zh: '廢都有三口沉鐘。那隻蠍子看不清東西，牠聽的是沙子在抖。鐘一響，牠就會自己回鬥場。', en: 'Three bells lie in the sunken city. The scorpion is half blind; it hunts by tremor. Ring them and it comes home to the arena.' },
-    { zh: '鐘都響了，我在鎮上聽得一清二楚。鬥場在最北邊，尾巴扎進地裡的那幾秒，是你們唯一的好機會。', en: 'I heard all three from here. The arena is due north. When its tail sticks in the ground, that is your chance.' },
+    { zh: '廢都有三口沉鐘。那隻蠍子看不清東西，牠聽的是沙子在抖。鐘一響，牠就會鑽回鬥場底下。', en: 'Three bells lie in the sunken city. The scorpion is half blind; it hunts by tremor. Ring them and it burrows home beneath the arena.' },
+    { zh: '鐘都響了，我在鎮上聽得一清二楚。鬥場南口塌出一條舊蓄水道，牠就躲在底下某一池。先看領頭蟲身上沾了什麼，別亂闖。真碰上了，等尾巴扎進地裡再出手。', en: 'I heard all three from here. The south gate fell in and opened the old waterworks. It hides in one of the basins below. Read what sticks to the alphas before you slide. When its tail sticks in the ground, strike.' },
     { zh: '你回來了。酒館今天開一桶好的，鎮民會把你的名字刻在水塔上。', en: 'You came back. The saloon is opening a good barrel, and your name goes on the water tower.' },
   ],
   eli: [
     { zh: '曬傷去陰影裡坐著，被螫了才來找我。', en: 'Sunburn, sit in the shade. Stings, come to me.' },
     { zh: '解毒劑三瓶，拿好。毒不會馬上要命，但會讓你的血一直掉。中了就喝，別省。', en: 'Three antidotes. The venom is slow, but it does not stop. Drink one when you are stung.' },
     { zh: '用完了？我再補給你。藥草是商隊帶上來的，沙地長不出這種東西。', en: 'Out already? Here, I will top you up.' },
+    { zh: '舊蓄水道裡的蟲，螫起來比外面的還狠。渠口營地留了藥箱，不夠就去補。看到腳上帶濕泥的，記下來，那代表牠待的地方滲水。', en: 'The insects in the waterworks sting harder than the ones out here. There is a chest at the camp if you run low. If one has wet mud on its legs, remember it. Water seeps where it sleeps.' },
   ],
   brandt: [
     { zh: '我在敲一把叫「沉岩」的劍，刃是別人留下的，我只是把它敲完。想拿？先替我做三段採礦考驗。礦道還在清沙，改天再來。', en: 'I am finishing a blade called Deeprock. Someone else began it. Want it? Three mining trials first. The shaft is still being dug out, so come back later.' },
@@ -81,7 +89,7 @@ export const QUEST = [
   { zh: '清理荒漠', en: 'Clear the wastes' },
   { zh: '到診所找伊萊・柯特拿解毒劑', en: 'Get antidotes from Eli Cote' },
   { zh: '敲響廢都的三口沉鐘', en: 'Ring the three sunken bells' },
-  { zh: '前往北方的沉鐘鬥場，擊敗守層 Boss', en: 'Defeat the floor boss in the northern arena' },
+  { zh: '穿過舊蓄水道，找到毒蠍', en: 'Cross the waterworks and find the scorpion' },
   { zh: '回鎮上向瑪倫回報', en: 'Report back to Maren' },
   { zh: '第 33 層已攻略', en: 'Floor 33 cleared' },
 ];
@@ -93,8 +101,8 @@ export const MOBS = [
 ];
 
 export const MOB_DEF = {
-  wasp: { name: { zh: '鏽翅巨蜂', en: 'Rustwing Wasp' }, lv: 47, hp: 1500, speed: 5.2, r: .8, near: 5.2, moves: ['dive', 'sting', 'gust'] },
-  crawler: { name: { zh: '沙棘巨蜈', en: 'Thornback Crawler' }, lv: 48, hp: 2100, speed: 3.9, r: 1, near: 3.6, moves: ['bite', 'lunge', 'coil'] },
+  wasp: { name: { zh: '鏽翅巨蜂', en: 'Rustwing Wasp' }, lv: 47, hp: 1500, speed: 5.2, r: .8, near: 5.2, moves: ['dive', 'sting', 'gust'], captain: { hp: 3900, size: 1.2 } },
+  crawler: { name: { zh: '沙棘巨蜈', en: 'Thornback Crawler' }, lv: 48, hp: 2100, speed: 3.9, r: 1, near: 3.6, moves: ['bite', 'lunge', 'coil'], captain: { hp: 4800, size: 1.14 } },
 };
 /** 小怪招式。預警一律 0.8 秒以上；r／arc 是地面標示的形狀，也就是實際判定範圍。at＝出手後多久判定，leap＝騰空高度，push＝擊退距離 */
 export const MOVES = {
