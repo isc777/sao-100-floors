@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 3), hemi = new THREE.Hemisphere
 sun.castShadow = true; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 260 });
 scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xe0bd8c, .0032);
 const TIERS = { high: [1.55, 2048, 'high', 8, 1], medium: [1.25, 2048, 'medium', 4, .8], low: [.85, 1024, 'mobile', 1, .55] }; // 像素密度、陰影、天空、斜看取樣、精細距離
-let sky = null; let autoTier = touch ? 'low' : 'medium', slowT = 0, stall = 0; const tier = () => (TIERS[prefs.quality] ? prefs.quality : autoTier);
+let sky = null, flatEnv = null; let autoTier = touch ? 'low' : 'medium', slowT = 0, stall = 0; const tier = () => (TIERS[prefs.quality] ? prefs.quality : autoTier);
 /** 自動畫質：連續約 5 秒低於 30 幀就降為低畫質（關後製、減草與粒子） */
 function watchSpeed(raw) { if (DEV || autoTier === 'low' || TIERS[prefs.quality] || document.hidden) return; if (raw > .5) { if (++stall < 5) return; } else stall = 0; // 偶爾一次卡頓不算，連續才降畫質
   slowT = raw > .034 ? slowT + raw : Math.max(0, slowT - raw * 2); if (slowT > 5) { autoTier = 'low'; applyQuality(); } }
@@ -478,7 +478,7 @@ let last = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(.05, raw); last = now; /* 第一格的時間戳可能早於開場記下的時間 */ if (running && !paused) watchSpeed(raw);
   if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); npcs.forEach(n => n.pose(T, 0)); life?.update(T, dt, camera.position); }
-  if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); { const k = smooth01((night - .35) / .35); sun.intensity *= 1 + k * 1.5; hemi.intensity *= 1 + k * .9; hemi.color.lerp(MOON, k * .55); } scene.environmentIntensity = (1.5 + night * .8) * (1 - indoor * .45); hemi.intensity *= 1.6 * (1 - indoor * (.3 - night * .3)); hemi.color.lerp(WARM[0], Math.max(indoor * .7, (1 - night) * .38)); hemi.groundColor.lerp(WARM[1], indoor * .7); }
+  if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); { const k = smooth01((night - .35) / .35); sun.intensity *= 1 + k * 1.5; hemi.intensity *= 1 + k * .9; hemi.color.lerp(MOON, k * .55); } scene.environmentIntensity = (flatEnv && scene.environment === flatEnv ? 1.35 * (1 - night) ** 1.5 + .2 : 1.5 + night * .8) * (1 - indoor * .45); hemi.intensity *= 1.6 * (1 - indoor * (.3 - night * .3)); hemi.color.lerp(WARM[0], Math.max(indoor * .7, (1 - night) * .38)); hemi.groundColor.lerp(WARM[1], indoor * .7); }
   sun.target.position.copy(P.pos); sun.target.updateMatrixWorld();
   if (scene.fog?.density !== undefined) scene.fog.density = Math.max(scene.fog.density, .0024) * (1 - indoor * .8) + world.storm.v * .02 * (1 - indoor * .9); if (world.region && scene.fog) { scene.fog.density = .0085; scene.fog.color.multiplyScalar(.86); sun.intensity *= .92; }
   world.update(paused ? 0 : dt, T, camera.position, night, P.pos, { sun, hemi, fog: scene.fog }); sound.update(T, world.storm.v); if (running) hudFrame(dt);
@@ -486,16 +486,21 @@ function frame(now) {
 }
 
 // ── 啟動 ──
+/** 武器貼圖縮成一半：第三人稱畫面裡劍只有一百多像素高，省下約 24 MB 顯示記憶體 */
+function slim(root, n = 512) {
+  const seen = new Set(); root.traverse(o => { if (!o.isMesh || o.isSkinnedMesh) return; for (const m of [o.material].flat()) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+    const t = m[k], i = t?.image; if (!t || seen.has(t) || !(i?.width > n)) continue; seen.add(t); const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(i, 0, 0, n, n); t.dispose(); t.image = c; t.needsUpdate = true; } });
+}
 async function boot() {
   $('load-text').textContent = L('踏出轉移門之前，先繫好領巾', 'Tie your scarf before you step through the gate'); if (LANG === 'en') $('loading').querySelector('h1').textContent = 'Rustwind Wastes';
   scene.add(cast.mesh); for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); n.pose(T, 0); npcs.push({ ...d, g: n.group, person: n.person, habit: n.person.o.habit, pose: n.pose, pos, e, solid: { x: d.x, z: d.z, r: .45 } }); world.solids.push(npcs.at(-1).solid); }
   applyHour(); life = createLife({ scene, world, pools, floorAt: world.floorAt, player: P, clock }); targets = createTargets({ scene, world, pools }); boards();
   MOBS.forEach(spawnMob); for (const id of save.bells) world.bells.find(b => b.id === id)?.ring(); world.bells.forEach(b => { b.swing = 0; });
   applyQuality(); applyHour(); sound.setVolume(prefs.volume); drawQuest();
-  const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); firstEnv(renderer, scene, sky);
+  const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); flatEnv = firstEnv(renderer, scene, sky);
   try { avatar = await loadHero(new URL('./assets/hero.glb', import.meta.url).href); } catch (e) { console.warn('[floor-033] 主角載入失敗，改用替身', e); }
   if (!avatar) { const f = createTownsfolk({ id: 'eli' }); avatar = { group: f.group, update: (dt, o) => f.pose(T + (o.walkPhase || 0), 0), playAction() {}, setForm() {}, triggerHitstop() {}, getState: () => ({ form: '' }) }; }
-  avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene); sheath = createSheath(avatar, reach); lair = createLair(HOOK, LAIR); quests = createQuests(HOOK, SIDE); drawQuest();
+  slim(avatar.group); avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene); sheath = createSheath(avatar, reach); lair = createLair(HOOK, LAIR); quests = createQuests(HOOK, SIDE); drawQuest();
   P.pos.y = floorAt(P.pos.x, P.pos.z); avatar.group.position.copy(P.pos); avatar.group.rotation.y = P.yaw; camera.position.set(P.pos.x, P.pos.y + 3, P.pos.z + 7); look3.copy(P.pos).y += 1.5; last = performance.now(); requestAnimationFrame(frame);
   if (!(DEV && Q.get('skip') === '1')) { const login = launchLinkStartLogin({ floorNumber: 33, floorTitle: L('鏽風荒漠與沉沙廢都', 'Rustwind Wastes'), allowCustomId: true, muted: true }); $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 800); playerId = (await login).playerId || playerId; } else $('loading').remove();
   $('pid').textContent = playerId; boards(); $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true });

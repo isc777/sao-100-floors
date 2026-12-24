@@ -57,7 +57,7 @@ export function tiled(name, { paint = 0, gain = 1, dust = .6, foot = .9, grime =
         vec3 c = mix(a.rgb * vColor.rgb * uB.y, mix(a.rgb * vec3(1., .86, .72), a.rgb * vColor.rgb * 1.22, tNr.z), uB.x); c *= 1. + (n1 - .5) * uA.z * 1.7 + (n2 - .5) * uA.z; c *= 1. - uA.w * smoothstep(.52, .8, n3) * (1. - abs(wn.y)) * vec3(.55, .75, .9);
         tDust = clamp(smoothstep(.5, .95, wn.y + (n2 - .5) * .6) + smoothstep(uA.y + .001, 0., vWq.y - .1 + (n1 - .5) * 1.6) * .6 * step(.01, uA.y), 0., 1.) * uA.x * (.65 + .35 * tNr.z); diffuseColor.rgb = mix(c, uDust * (.7 + n2 * .6), tDust); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(uB.w - .12 * uB.x * tNr.z + tDust * .1, .2, 1.);')
-      .replace('#include <normal_fragment_maps>', `{ vec3 tn = vec3((tNr.xy * 2. - 1.) * uB.z * (1. - tDust * .5), 1.); vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition); vec2 t0 = dFdx(vUv), t1 = dFdy(vUv); vec3 c1 = cross(p1, normal), c0 = cross(normal, p0), T = c1 * t0.x + c0 * t1.x, B = c1 * t0.y + c0 * t1.y; float d = max(dot(T, T), dot(B, B)); if (d > 0.) { float s = inversesqrt(d); normal = normalize(T * s * tn.x + B * s * tn.y + normal * tn.z); } }`);
+      .replace('#include <normal_fragment_maps>', `{ vec3 tn = vec3((tNr.xy * 2. - 1.) * uB.z * (1. - tDust * .5), 1.); vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition); vec2 t0 = dFdx(vUv), t1 = dFdy(vUv); vec3 c1 = cross(p1, normal), c0 = cross(normal, p0), T = c1 * t0.x + c0 * t1.x, B = c1 * t0.y + c0 * t1.y; float d = max(dot(T, T), dot(B, B)); if (d > 1e-20) { float s = inversesqrt(d); normal = normalize(T * s * tn.x + B * s * tn.y + normal * tn.z); } }`);
   });
 }
 
@@ -108,8 +108,12 @@ export function plainMaterial() {
   });
 }
 
+/** 內建的凹凸算式在表面與視線幾乎平行時會除以零，得到無效像素（NaN）；算不出來時改用原本的法線 */
+const BUMP = THREE.ShaderChunk.bumpmap_pars_fragment.replace(/normalize\( (dFd[xy])\( surf_pos\.xyz \) \)/g, 'bumpDir( $1( surf_pos.xyz ) )').replace('return normalize( abs( fDet ) * surf_norm - vGrad );', 'vec3 bn = abs( fDet ) * surf_norm - vGrad; float bl = dot( bn, bn ); return bl > 1e-12 ? bn * inversesqrt( bl ) : surf_norm;').replace('vec3 perturbNormalArb(', 'vec3 bumpDir( vec3 d ) { return d * inversesqrt( max( dot( d, d ), 1e-20 ) ); }\n\tvec3 perturbNormalArb(');
 /** 灰階表面（鏽鐵）：同一張兼作凹凸，顏色交給頂點色 */
-export function relief(name, { gain = 1.25, bump = 2.2, ...o } = {}) { const t = tex(name); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: bump, color: new THREE.Color(gain, gain, gain), vertexColors: true, roughness: .86, ...o }); }
+export function relief(name, { gain = 1.25, bump = 2.2, ...o } = {}) { const t = tex(name), m = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: bump, color: new THREE.Color(gain, gain, gain), vertexColors: true, roughness: .86, ...o }); 
+  m.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <bumpmap_pars_fragment>', BUMP); }; m.customProgramCacheKey = () => 'relief'; return m;
+}
 
 /** 看得進去的窗：每扇窗後面有一個假的房間（牆、地板、天花板、桌櫃剪影與吊燈），用視線與房間盒子求交算出來，不多畫任何模型。
  *  uv 為距窗中心的公尺數；頂點色 r 是房間種子、g 是夜裡有沒有點燈、b 是窗的半寬 */
@@ -121,7 +125,7 @@ export function windowMaterial() {
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vec3(.012, .013, .014);')
       .replace('#include <emissivemap_fragment>', `
       { vec3 n = normalize(vWn), r = normalize(cross(vec3(0., 1., 0.), n)), d = normalize(vWq - cameraPosition); vec3 e = vec3(dot(d, r), d.y, max(1e-3, -dot(d, n))); vec2 p = vUv; float s = vColor.r, on = mix(vColor.g * uNight, .62, step(vColor.a, .5)), W = 1.55, D = 2.6 + s; vec2 Y = vec2(-1.45, 1.35);
-        float tx = ((e.x > 0. ? W : -W) - p.x) / (abs(e.x) < 1e-4 ? 1e-4 : e.x), ty = ((e.y > 0. ? Y.y : Y.x) - p.y) / (abs(e.y) < 1e-4 ? 1e-4 : e.y), tz = D / e.z, t = min(min(tx, ty), tz); vec3 h = vec3(p, 0.) + e * t; vec3 wall = mix(vec3(.34, .24, .16), mix(vec3(.2, .3, .28), vec3(.4, .2, .14), step(.5, fract(s * 7.))), step(.35, fract(s * 3.))), c;
+        float tx = ((e.x > 0. ? W : -W) - p.x) / (abs(e.x) < 1e-4 ? 1e-4 : e.x), ty = ((e.y > 0. ? Y.y : Y.x) - p.y) / (abs(e.y) < 1e-4 ? 1e-4 : e.y), tz = D / e.z, t = max(0., min(min(tx, ty), tz)); /* 邊緣像素的座標會外推到房間外 */ vec3 h = vec3(p, 0.) + e * t; vec3 wall = mix(vec3(.34, .24, .16), mix(vec3(.2, .3, .28), vec3(.4, .2, .14), step(.5, fract(s * 7.))), step(.35, fract(s * 3.))), c;
         if (t == tz) { c = wall * (.9 + .1 * step(.5, fract(h.x * 3.))); c = mix(c, vec3(.16, .1, .06), bx(h.xy, vec2((fract(s * 11.) - .5) * 1.6, -.75), vec2(.55, .7))); c = mix(c, vec3(.5, .42, .28), bx(h.xy, vec2((fract(s * 5.) - .5) * 1.8, .35), vec2(.26, .2))); c = mix(c, vec3(.12, .09, .07), bx(h.xy, vec2((fract(s * 5.) - .5) * 1.8, .35), vec2(.2, .14))); }
         else if (t == ty) c = e.y > 0. ? vec3(.14, .1, .07) : vec3(.26, .16, .09) * (.75 + .25 * step(.08, fract(h.x * 5.))); else c = wall * .72;
         float lamp = 1. / (.35 + dot(h - vec3(0., .7, D * .55), h - vec3(0., .7, D * .55)) * .55), day = (1. - uNight) * .34 * exp(-h.z * .55); c *= day + on * lamp * 2.2 * vec3(1., .62, .3) + .012; c += on * vec3(1., .66, .32) * 1.6 * smoothstep(.16, .02, length(vec2(p.x + e.x / e.z * D * .55, p.y + e.y / e.z * D * .55 - .75)));

@@ -73,7 +73,7 @@ const quests = [
     ask: [T('你聽。（她按下一個鍵，什麼聲音都沒有）三個都這樣。弦鏽斷了。', 'Listen. (She presses a key. Nothing.) Three of them. The strings have rusted through.'), T('巨蜂的翅脈又細又韌，拉直就是琴弦。三隻的份就夠，扯的時候慢一點。', 'A wasp\'s wing veins are thin and tough. Pull them straight and you have piano wire. Three wasps will do. Draw them out slowly.')],
     steps: [{ id: 'veins', kill: 'wasp', n: 3, zh: '打倒巨蜂，取下翅脈', en: 'Take wing veins from wasps' },
       { id: 'tune', to: 'lulu', zh: '幫露露調音', en: 'Help Lulu tune the strings', ask: T('翅脈拿來了', 'I have the wing veins'), verb: T('坐到琴邊', 'Sit down at the piano'), lines: [T('換好了。音準我一個人聽不出來，我彈，你照著按回去。', 'They are strung. I cannot judge the pitch alone. I play, you play it back.')], riddle: { type: 'echo', n: 5, pads: [['do', 72], ['mi', 76], ['sol', 79], ['la', 81]].map(([s, k]) => ({ zh: s, en: s, snd: 'note', k })), title: T('調音', 'Tuning'), lead: T('露露彈一遍，照順序按回去。', 'Lulu plays it once. Press the same keys in the same order.'), win: T('五個音都準了。樓上有人跟著哼。', 'All five ring true. Someone upstairs hums along.') } }],
-    reward: { col: 2400, items: [['wire', 2]] }, end: T('下雨天那三個鍵還是不響。鏽風鎮一年只下兩次雨。', 'The three keys still fail when it rains. It rains twice a year in Rustwind.'),
+    flag: 'flag_f033_piano_restrung', reward: { col: 2400, items: [['wire', 2]] }, end: T('下雨天那三個鍵還是不響。鏽風鎮一年只下兩次雨。', 'The three keys still fail when it rains. It rains twice a year in Rustwind.'),
   },
   {
     id: 'missing-verse', from: 'lulu', when: c => c.done('three-dead-keys') && c.save.step >= 4, zh: '少了一段的歌', en: 'The Missing Verse',
@@ -94,7 +94,7 @@ const quests = [
       { id: 'calm', stray: STRAY, zh: '攤開手，讓晚班認出你', en: 'Hold out your hand and let Night Shift know you', verb: T('攤開手心，別動', 'Hold out an open hand'), sec: 3.6, do: 'HandoverItem', snd: 'snort', at: [{ x: STRAY.x + 1.5, z: STRAY.z + 1.2, r: 2.8, zh: '晚班', en: 'Night Shift', foes: { kind: 'crawler', n: 2, r: 8 }, warn: T('嚇到牠的東西還在附近！', 'Whatever scared it is still here!'), say: T('牠把鼻子放進你的手裡，熱的。', 'It puts its nose into your palm. It is warm.') }] },
       { id: 'home', stray: STRAY, escort: 'dusk', take: T('牽晚班回家', 'Lead Night Shift home'), zh: '牽晚班走回馬欄', en: 'Walk Night Shift back to the corral', sec: 3, verb: T('朵特在開欄門', 'Dot is opening the gate'), hail: T('到了，等朵特開門', 'Here. Wait for Dot to open up'), at: [{ x: 21, z: 30.4, zh: '馬欄門口', en: 'The corral gate' }] },
       { id: 'thank', to: 'dot', zh: '跟朵特說一聲', en: 'Tell Dot', ask: T('晚班回來了', 'Night Shift is home'), lines: [T('（她把額頭貼在馬脖子上）……下次要出門，留張字條。', '(Dot leans a forehead against the horse\'s neck.) ...Next time you go out, leave a note.'), T('我說牠。你也是。', 'I meant the horse. You too, though.')] }],
-    reward: { col: 3000, items: [['resin', 1], ['scale', 1]] }, end: T('欄門多加了一道閂。晚班隔天就學會了。', 'The gate has a second latch now. Night Shift worked it out the next day.'),
+    flag: 'flag_f033_night_shift_home', reward: { col: 3000, items: [['resin', 1], ['scale', 1]] }, end: T('欄門多加了一道閂。晚班隔天就學會了。', 'The gate has a second latch now. Night Shift worked it out the next day.'),
   },
   {
     id: 'dry-tower', from: 'owen', zh: '水塔只吐沙', en: 'The Tower Runs Sand',
@@ -113,7 +113,7 @@ const quests = [
     ask: [T('旅店那十二箱肥皂，我扛了八箱，腰就閃了。', 'Twelve crates of soap for the inn. I carried eight, and there went my back.'), T('剩四箱在貨車旁邊。太陽一曬就軟，軟了會從箱縫流出來。別問我怎麼知道的。', 'Four left by the cart. Soap goes soft in the sun, and then it comes out through the slats. Do not ask how I know.')],
     steps: [{ id: 'carry', zh: '把四箱肥皂從貨車扛到旅店門口', en: 'Carry four crates from the cart to the inn', haul: { n: 4, sec: 62, prop: 'crate', hold: [-.44, 1.42, 0], turn: .1, from: { ...SOAP, zh: '貨車旁邊', en: 'Beside the cart', verb: T('扛起肥皂', 'Shoulder a crate') }, to: { ...INN, r: 2.4, zh: '旅店門口', en: 'The inn door', verb: T('放下肥皂', 'Set it down') }, late: T('曬太久，肥皂流了一地。回貨車那裡重來', 'Too long in the sun. There is soap all over the street. Start again from the cart') } },
       { id: 'tell', to: 'hank', zh: '告訴漢克搬完了', en: 'Tell Hank it is done', ask: T('四箱都搬完了', 'All four are in'), lines: [T('四箱？一個人？（他扶著腰站直）……你有沒有想過換工作？', 'Four? On your own? (Hank straightens up, one hand on the sore back.) ...Ever thought of changing trades?'), T('我問過旅店了。會住進來的都是剛從北邊回來的人，他們要洗的不是澡，是那個味道。', 'I did ask the inn. The guests are all just back from the north. It is the smell they want gone.')] }],
-    reward: { col: 1800, items: [['resin', 1]] }, end: T('旅店門口多了塊牌子：從北邊回來的，熱水不收錢。', 'A sign has gone up outside the inn. Back from the north? Hot water is free.'),
+    flag: 'flag_f033_inn_soap_delivered', reward: { col: 1800, items: [['resin', 1]] }, end: T('旅店門口多了塊牌子：從北邊回來的，熱水不收錢。', 'A sign has gone up outside the inn. Back from the north? Hot water is free.'),
   },
   {
     id: 'three-boards', from: 'owen', when: c => c.save.step >= 1, zh: '三塊黑板', en: 'Three Boards',
@@ -121,7 +121,7 @@ const quests = [
     ask: [T('滿杯大賽是朵特，飛刃跟拔刃都是瑪倫。三年了，粉筆都沒動過。', 'Dot holds the Brimfull. Maren holds the range and the draw. Three years, and I have not touched the chalk.'), T('一個人在三塊板上都站得住，我就把吧台底下那個錫杯拿出來。', 'Hold your own on all three and I will bring out the tin mug from under the bar.')],
     steps: [{ id: 'beer', on: 'beer', test: r => (r.v >= 255 ? 1 : 0), zh: '滿杯大賽拿到 255 分，贏過布蘭特', en: 'Score 255 in the Brimfull Contest and beat Brandt', hint: { x: -20.6, z: 104, h: 2.4, zh: '酒館吧台', en: 'The saloon bar' } }, { id: 'range', on: 'range', test: r => (r.v >= 3200 ? 1 : 0), zh: '飛刃快手賽拿到銀刃，3200 分', en: 'Win the silver blade on the range with 3,200 points', hint: { x: -9.4, z: 40, h: 2.4, zh: '投擲場', en: 'The range' } }, { id: 'duel', on: 'duel', test: r => (r.col >= 100 ? 1 : 0), zh: '在正午拔刃贏過瑪倫', en: 'Beat Maren in the noon draw', hint: { x: 6.4, z: 103, h: 2.6, zh: '找瑪倫', en: 'Find Maren' } },
       { id: 'mug', to: 'owen', zh: '回酒館領錫杯', en: 'Collect the mug from Owen', ask: T('三塊板都站上去了', 'I am on all three boards'), lines: [T('（他把杯子擦了三遍）上一個拿的人往北走了，杯子寄在我這。', '(He polishes it three times.) The last one to win it went north and left it with me.'), T('規矩一樣。你出門，杯子留下。回來，杯子是你的。', 'Same rule for you. When you leave, the mug stays. When you come back, it is yours.')] }],
-    reward: { col: 3200, items: [['mug', 1], ['mithril', 1]] }, end: T('錫杯掛在吧台後面，杯底刻的名字又多了一個。', 'The tin mug hangs behind the bar. One more name is scratched into the bottom.'),
+    flag: 'flag_f033_three_boards_signed', reward: { col: 3200, items: [['mug', 1], ['mithril', 1]] }, end: T('錫杯掛在吧台後面，杯底刻的名字又多了一個。', 'The tin mug hangs behind the bar. One more name is scratched into the bottom.'),
   },
   {
     id: 'locked-safe', from: 'safe', zh: '沒有鑰匙的保險箱', en: 'The Safe Without a Key',
@@ -132,7 +132,7 @@ const quests = [
         burn: { ...T('還給那四十幾個人', 'Give them back to the forty'), flag: 'flag_f033_miner_notes_returned', lines: [T('好。布蘭特那裡有一半，你順路。剩下的我今晚一家一家敲門。', 'Right. Half of them are Brandt\'s people, and you go that way. I will knock on the other doors tonight.')] },
         file: { ...T('公開對帳，一筆一筆算', 'Settle them in the open, one by one'), flag: 'flag_f033_miner_notes_audited', lines: [T('慢，可是站得住。以後誰也不能說這筆帳是糊過去的。布蘭特的名字在第一張，先請他過來簽。', 'Slow, but it will hold. Nobody can say later that it was hushed up. Brandt\'s name is on the first page. Get him to sign.')] } } },
       { id: 'brandt', to: 'brandt', zh: '把礦券的事告訴布蘭特', en: 'Tell Brandt about the notes', ask: T('這些是礦工的券', 'These are the miners\' notes'), lines: [c => (c.b('locked-safe') === 'burn' ? T('（他翻到自己那一張，看了一眼，塞進爐子）燒得比煤慢。', '(Brandt finds one with a familiar name, glances at it, and feeds it to the forge.) It burns slower than coal.') : T('（他在第一張簽了名，字很大）好。算清楚，睡得著。', '(Brandt signs the first page in large letters.) Good. Once it is counted, a person can sleep.')), T('礦停了之後，每個人走路都看地上。明天應該會有人抬頭。', 'Since the pit closed, everyone walks looking at the ground. Tomorrow a few of them may look up.')] }],
-    reward: { col: 3200, items: [['mithril', 2]] }, end: T('保險箱還擺在兌換所門口，門開著，有人在裡面放了一盆仙人掌。', 'The safe is still outside the assay office, door open. Someone has put a cactus in it.'),
+    flag: 'flag_f033_assay_safe_opened', reward: { col: 3200, items: [['mithril', 2]] }, end: T('保險箱還擺在兌換所門口，門開著，有人在裡面放了一盆仙人掌。', 'The safe is still outside the assay office, door open. Someone has put a cactus in it.'),
   },
   // ── 荒漠與廢都 ──
   {
@@ -162,7 +162,7 @@ const quests = [
     about: T('東邊的老商路，一個月少了兩匹馬和一個人。腳印只有一種。', 'Two horses and one person have gone missing on the old eastern road in a month. There is only one kind of track.'),
     ask: [T('東邊那條老商路，上個月少了兩匹馬、一個人。腳印只有一種。', 'The old eastern road lost two horses and one person last month. One kind of track.'), T('顎上卡著一截車軸，商隊叫牠鐵顎。牠立起來之前會停半拍，那半拍別貪刀。', 'It has a piece of axle stuck in its jaw. The caravans call it Ironjaw. It pauses before it rears. Do not get greedy in that half beat.')],
     steps: [{ id: 'hunt', zh: '到東邊的老商路打倒鐵顎', en: 'Bring down Ironjaw on the eastern road', elite: { kind: 'crawler', x: 88, z: -8, tag: T('鐵顎', 'Ironjaw'), leash: 26, def: { hp: 5600, lv: 49, size: 1.3 } } }, { id: 'claim', to: 'maren', zh: '回警長所領賞', en: 'Collect the bounty', ask: T('鐵顎倒了', 'Ironjaw is down'), lines: [T('（她把那截車軸放在桌上，看了一會）這是柯恩家的車。我去說。', '(Maren sets the piece of axle on the desk and looks at it.) This is from the Coen wagon. I will go and tell them.'), T('賞金在這。商路明天開。', 'Here is the bounty. The road opens tomorrow.')] }],
-    reward: { col: 3600, items: [['scale', 3]] }, end: T('警長所的門上多了一截車軸，拿來當門把。', 'There is a piece of axle on the sheriff\'s door now. It makes a good handle.'),
+    flag: 'flag_f033_ironjaw_slain', reward: { col: 3600, items: [['scale', 3]] }, end: T('警長所的門上多了一截車軸，拿來當門把。', 'There is a piece of axle on the sheriff\'s door now. It makes a good handle.'),
   },
   {
     id: 'red-wing', from: 'nell', when: c => c.save.step >= 2, zh: '翻掉的那車貨', en: 'The Overturned Wagon',
@@ -171,7 +171,7 @@ const quests = [
     steps: [{ id: 'hunt', zh: '到北邊的翻車處打倒紅翅', en: 'Bring down Redwing at the overturned wagon', elite: { kind: 'wasp', x: 21, z: -38, tag: T('紅翅', 'Redwing'), leash: 24, look: 'red', def: { hp: 4300, lv: 48, size: 1.4 } } },
       { id: 'gather', zh: '把散掉的貨收回來', en: 'Gather up the scattered goods', verb: T('收好貨物', 'Pack it up'), sec: 1.6, do: 'KneelInspect', snd: 'thunk', at: [{ x: 20.4, z: -43.4, prop: 'sack', zh: '豆子', en: 'Beans' }, { x: 27.6, z: -48.4, prop: 'crate', ry: .5, zh: '布料', en: 'Cloth' }, { x: 21.4, z: -50.4, prop: 'keg', zh: '燈油', en: 'Lamp oil' }] },
       { id: 'home', to: 'nell', zh: '把貨帶回雜貨舖', en: 'Take the goods back to the store', ask: T('貨都在這裡', 'Here are the goods'), lines: [T('布髒了能洗，豆子發芽了也能吃。燈油一滴沒少？……你是不是沒看到漏的那桶。', 'Cloth washes. Sprouted beans still cook. Not a drop of oil lost? ...You did not see the one that leaked, did you.'), T('沒關係。有回來的就好。這句話我也跟趕車的說過。', 'Never mind. What comes back, comes back. I told the driver the same.')] }],
-    reward: { col: 3800, items: [['wire', 2], ['scale', 1]] }, end: T('雜貨舖這禮拜豆子半價。', 'Beans are half price at the store this week.'),
+    flag: 'flag_f033_redwing_slain', reward: { col: 3800, items: [['wire', 2], ['scale', 1]] }, end: T('雜貨舖這禮拜豆子半價。', 'Beans are half price at the store this week.'),
   },
   // ── 舊蓄水道 ──
   {
