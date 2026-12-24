@@ -6,7 +6,7 @@ import { TOWN, ARENA, MINE, BELLS, WORLD_R, RANGE, CORRAL, BUILDINGS, inTown } f
 import { heightMap, createGrass, portalMesh } from './detail.js';
 import { cluster, Batch, box, statics, tileGeo, packed, empty } from './batch.js';
 import { groundMaterial, tiled, rockMaterial, strata, cactusMaterial, plainMaterial, relief, windowMaterial, farMaterial, hazeRing, clothMaterial } from './surface.js';
-import { lampLit, bakeGlow, glowLevel } from './glow.js';
+import { lampLit, bakeGlow, useGlow, glowLevel } from './glow.js';
 import { createKit, wall } from './kit.js';
 import { createSigns } from './signs.js';
 import { buildTown } from './town.js';

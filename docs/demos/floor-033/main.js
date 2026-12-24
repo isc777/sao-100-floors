@@ -4,7 +4,6 @@ import { createVfx, createPost } from './vfx.js';
 import * as THREE from 'three';
 import { AincradClock } from '../../shared/sky/sky-core.js';
 import { AincradSky, loadSkyData, loadPreset } from '../../shared/sky/sky-render.js';
-import { loadKiritoAvatar } from '../../shared/avatar/kirito-rig.js';
 import { launchLinkStartLogin } from '../../shared/link-start-login.js';
 import { createActionBridge } from '../../shared/aincrad-hud/action-bridge.js';
 import { createTouchHud } from '../../shared/aincrad-hud/hud.js';
@@ -15,7 +14,8 @@ import { shadowLayer, shadowBody, createPools, stats } from './batch.js';
 import { setAniso } from './surface.js';
 import { lampLit, firstEnv } from './glow.js';
 import { createWasp, createCrawler, createScorpion } from './creatures.js';
-import { createTownsfolk, createFolk } from './townsfolk.js';
+import { createTownsfolk, cast } from './townsfolk.js';
+import { loadHero, createSheath } from './hero.js';
 import { createLife, PEOPLE } from './life.js';
 import { createStage } from './stage.js';
 import { createReach } from './reach.js';
@@ -58,7 +58,7 @@ const floorAt = (x, z, y = P.ground) => world.floorAt(x, z, y);
 const cam = { yaw: Math.PI, pitch: .2, dist: touch ? 7.2 : 6.2, shake: 0 }; cam.yaw = 0;
 const input = { f: 0, b: 0, l: 0, r: 0, charge: 0 };
 let running = false, paused = true, talking = null, T = 0, zone = null, lock = null, avatar = null, playerId = 'KIRITO', target = null, ended = false;
-let game = null, life = null, reach = null, targets = null, sitting = null, snapCam = false; const stage = createStage({ L, touch, reduce: () => prefs.reduce });
+let game = null, life = null, reach = null, targets = null, sitting = null, snapCam = false, sheath = null; const stage = createStage({ L, touch, reduce: () => prefs.reduce });
 const mobs = [], npcs = [], fx = [], pools = createPools(scene);
 
 const toast = (() => { let h; return s => { const e = $('toast'); e.textContent = s; e.classList.add('on'); clearTimeout(h); h = setTimeout(() => e.classList.remove('on'), 2600); }; })();
@@ -377,7 +377,7 @@ function updatePlayer(dt) {
   if (P.air > 0) { P.vy -= 17 * dt; P.air = Math.max(0, P.air + P.vy * dt); P.pos.y += P.air; if (P.air <= 0) land(-P.vy); }
   const v0 = P.speed, y0 = P.yaw0 ?? P.yaw; P.speed += ((P.dodge > 0 || P.act > 0 ? 0 : sp) - P.speed) * Math.min(1, dt * 11); P.phase += P.speed * dt * 1.55; P.yaw0 = P.yaw; const spin = clamp((((P.yaw - y0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / Math.max(dt, .001), -7, 7); P.bank += (-spin * .028 * Math.min(1, P.speed / 5) - P.bank) * Math.min(1, dt * 7);
   if (P.poison > 0) { P.poison -= dt; P.hp -= dt * HP * .012; if (P.hp <= 0 && !P.dead) die(); } else if (P.combat <= 0 && !P.dead) P.hp = Math.min(HP, P.hp + HP * dt * (inTown(P.pos.x, P.pos.z) ? .12 : .025));
-  if (avatar) { avatar.group.position.copy(P.pos).y += P.air > 0 ? 0 : P.lift; avatar.group.rotation.y = P.yaw; if (P.combat <= 0 && P.act <= 0 && avatar.getState().form === 'combat' && !P.dead) avatar.setForm('relaxed');
+  if (avatar) { avatar.group.position.copy(P.pos).y += P.air > 0 ? 0 : P.lift; avatar.group.rotation.y = P.yaw; sheath?.update(dt, P.combat <= 0 && P.act <= 0 && avatar.getState().form === 'combat' && !P.dead);
     if (P.act <= 0 && !P.dead && P.air <= 0) { const want = side && sp > 1 ? (Math.abs(rel) > 2.25 ? 'WalkBackward' : rel > 0 ? 'StrafeLeft' : 'StrafeRight') : !moving && v0 > 7.2 && P.step !== 'StopBrake' ? 'StopBrake' : null; // 鎖定時側移面向敵人；疾跑放開會煞步
       if (want && want !== P.step) { P.step = want; avatar.playAction(want, want === 'StopBrake' ? { duration: .5, loop: false, fadeIn: .08, onComplete() { P.step = null; } } : { loop: true, fadeIn: .14, timeScale: 1.3 * 1 }); } else if (!want && P.step && (P.step !== 'StopBrake' || moving)) { P.step = null; avatar.setEmote(null, { fadeIn: .16 }); } }
     // 共用骨架的速度是正規化值：.35 走、.72 跑、1.15 疾跑
@@ -429,7 +429,7 @@ function hudFrame(dt) {
 }
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000 || 0, dt = Math.min(.05, raw); last = now; if (running && !paused) watchSpeed(raw);
+  requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(.05, raw); last = now; /* 第一格的時間戳可能早於開場記下的時間 */ if (running && !paused) watchSpeed(raw);
   if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); npcs.forEach(n => n.pose(T, 0)); life?.update(T, dt, camera.position); }
   if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); { const k = smooth01((night - .35) / .35); sun.intensity *= 1 + k * 1.5; hemi.intensity *= 1 + k * .9; hemi.color.lerp(MOON, k * .55); } scene.environmentIntensity = (1.5 + night * .8) * (1 - indoor * .45); hemi.intensity *= 1.6 * (1 - indoor * (.3 - night * .3)); hemi.color.lerp(WARM[0], Math.max(indoor * .7, (1 - night) * .38)); hemi.groundColor.lerp(WARM[1], indoor * .7); }
   sun.target.position.copy(P.pos); sun.target.updateMatrixWorld();
@@ -441,18 +441,18 @@ function frame(now) {
 // ── 啟動 ──
 async function boot() {
   $('load-text').textContent = L('踏出轉移門之前，先繫好領巾', 'Tie your scarf before you step through the gate'); if (LANG === 'en') $('loading').querySelector('h1').textContent = 'Rustwind Wastes';
-  for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); n.pose(T, 0); pools.adopt(n.group); npcs.push({ ...d, g: n.group, person: n.person, habit: n.person.o.habit, pose: n.pose, pos, e }); world.solids.push({ x: d.x, z: d.z, r: .45 }); }
+  scene.add(cast.mesh); for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); n.pose(T, 0); npcs.push({ ...d, g: n.group, person: n.person, habit: n.person.o.habit, pose: n.pose, pos, e, solid: { x: d.x, z: d.z, r: .45 } }); world.solids.push(npcs.at(-1).solid); }
   applyHour(); life = createLife({ scene, world, pools, floorAt: world.floorAt, player: P, clock }); targets = createTargets({ scene, world, pools }); boards();
   MOBS.forEach(spawnMob); for (const id of save.bells) world.bells.find(b => b.id === id)?.ring(); world.bells.forEach(b => { b.swing = 0; });
   applyQuality(); applyHour(); sound.setVolume(prefs.volume); drawQuest();
   const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); firstEnv(renderer, scene, sky);
-  try { avatar = await loadKiritoAvatar({ form: 'relaxed', weaponPreset: 'elucidator' }); } catch (e) { console.warn('[floor-033] 共用主角載入失敗，改用替身', e); }
+  try { avatar = await loadHero(new URL('./assets/hero.glb', import.meta.url).href); } catch (e) { console.warn('[floor-033] 主角載入失敗，改用替身', e); }
   if (!avatar) { const f = createTownsfolk({ id: 'eli' }); avatar = { group: f.group, update: (dt, o) => f.pose(T + (o.walkPhase || 0), 0), playAction() {}, setForm() {}, triggerHitstop() {}, getState: () => ({ form: '' }) }; }
-  avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene);
+  avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene); sheath = createSheath(avatar, reach);
   P.pos.y = floorAt(P.pos.x, P.pos.z); avatar.group.position.copy(P.pos); avatar.group.rotation.y = P.yaw; camera.position.set(P.pos.x, P.pos.y + 3, P.pos.z + 7); look3.copy(P.pos).y += 1.5; last = performance.now(); requestAnimationFrame(frame);
   if (!(DEV && Q.get('skip') === '1')) { const login = launchLinkStartLogin({ floorNumber: 33, floorTitle: L('鏽風荒漠與沉沙廢都', 'Rustwind Wastes'), allowCustomId: true, muted: true }); $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 800); playerId = (await login).playerId || playerId; } else $('loading').remove();
   $('pid').textContent = playerId; boards(); $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true });
   window.__demo = { renderer, scene, camera, setView(p, t) { if (p) camera.position.fromArray(p); if (t) camera.lookAt(...t); } };
-  if (DEV) window.__f033 = { stage, life, targets, get reach() { return reach; }, get game() { return game; }, start: n => play({ beer: createBeer, range: createRange, duel: createDuel }[n]), quit, talk, chat, sit, feed, greet, yard, boards, HP, createFolk, pools, THREE, avatar, vfx, post, freeze, ambience, camera, P, cam, save, mobs, boss, world, stats, prefs, clock, renderer, scene, sun, npcs, step, attack, parry, dodge, jump, interact, advance, drawQuest, get lock() { return lock; }, set lock(x) { lock = x; }, get target() { return target; }, get night() { return night; }, set paused(x) { paused = x; }, spawnMob, kill };
+  if (DEV) window.__f033 = { stage, life, targets, get reach() { return reach; }, get game() { return game; }, start: n => play({ beer: createBeer, range: createRange, duel: createDuel }[n]), quit, talk, chat, sit, feed, greet, yard, boards, HP, pools, THREE, avatar, vfx, post, freeze, ambience, camera, P, cam, save, mobs, boss, world, stats, prefs, clock, renderer, scene, sun, npcs, step, attack, parry, dodge, jump, interact, advance, drawQuest, get lock() { return lock; }, set lock(x) { lock = x; }, get target() { return target; }, get night() { return night; }, set paused(x) { paused = x; }, spawnMob, kill };
 }
 boot().catch(e => { console.error(e); $('load-text').textContent = L('載入失敗，請重新整理再試一次：', 'Loading failed. Please reload: ') + e.message; });

@@ -39,7 +39,7 @@ export function createLife({ scene, world, pools, floorAt, player, clock }) {
     eve: { owen: keep, lulu: piano, silas: [seat(1, 'cards')], dot: [seat(3, 'cards')], hank: [stool(4, 'drink')], nell: [seat(12, 'drink', { cycle: 12 })] },
     storm: { owen: keep, lulu: piano, silas: [seat(1, 'cards')], dot: [seat(3, 'cards')], hank: [stool(4, 'drink')], nell: [seat(12, 'drink', { cycle: 12 })] },
   };
-  for (const id of FOLK) { const q = createFolk(id), s = { x: 0, z: 0, r: .34, off: true }; Object.assign(q, { pos: q.group.position, yaw: 0, stops: [], i: 0, leg: false, wait: 0, held: false, solid: s, tell: 0 }); world.solids.push(s); scene.add(q.group); q.snap(1); pools.adopt(q.group, { near: 15 }); folk[id] = q; }
+  for (const id of FOLK) { const q = createFolk(id), s = { x: 0, z: 0, r: .34, off: true }; Object.assign(q, { pos: q.group.position, yaw: 0, stops: [], i: 0, leg: false, wait: 0, held: false, solid: s, tell: 0 }); world.solids.push(s); scene.add(q.group); q.snap(1); folk[id] = q; }
   for (const d of HORSES) { const h = createHorse(d), [x, z] = d.at || d.roam; h.group.position.set(x, floorAt(x, z, 1), z); h.group.rotation.y = d.at ? d.at[2] : d.seed; h.update(1, .016); scene.add(h.group); pools.adopt(h.group, { near: 17, max: 130 }); h.dye(); Object.assign(h, { d, pos: h.group.position, yaw: h.group.rotation.y, goal: null, wait: 4 + d.seed, love: 0, solid: { x, z, r: .62 } }); world.solids.push(h.solid); horses.push(h); }
   const ease = (q, s) => { q.leg = false; q.wait = s.sec * (.75 + Math.random() * .5); q.base = s.base; q.arms = s.arms; q.o = { ...s.o }; };
   const place = (q, s) => { q.pos.copy(s.p); q.yaw = s.yaw; q.group.rotation.y = q.yaw; ease(q, s); q.snap(T + 3); };

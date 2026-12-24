@@ -47,10 +47,10 @@ export class Batch extends THREE.BatchedMesh {
   pick(renderer, eye, camera, shadow) {
     this.sync(renderer.info.render.frame); _e.setFromMatrixPosition(eye.matrixWorld); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), renderer.coordinateSystem);
     if (!shadow && this.scan-- <= 0) { this.scan = 12; for (const it of this.items) it.d = it.c.distanceTo(_e) - it.r; this.items.sort((a, b) => a.d - b.d); } // 近的先畫，省下被遮住的像素
-    const S = this._multiDrawStarts, C = this._multiDrawCounts, I = this._indirectTexture.image.data, G = this._geometryInfo, B = this.geometry.index.array.BYTES_PER_ELEMENT; let n = 0;
+    const S = this._multiDrawStarts, C = this._multiDrawCounts, I = this._indirectTexture.image.data, G = this._geometryInfo, B = this.geometry.index.array.BYTES_PER_ELEMENT, mir = stats.mirror && !shadow, tiny = mir ? .013 : .0026, side = _e.z < -700; let n = 0; // 倒影裡看不出小東西與倒角
     for (const it of this.items) {
-      if (!it.on || (shadow && it.shade < 0)) continue; const d = it.c.distanceTo(_e) - it.r; if (d > it.max || (d > 4 && it.r / d < .0026)) continue; if (shadow && d > stats.shadeFar) continue;
-      _s.center.copy(it.c); _s.radius = it.r; if (!_f.intersectsSphere(_s)) continue; const k = d / stats.lod, g = G[shadow ? it.shade : it.mid < 0 ? (k < it.near ? it.hi : k < FAR ? it.lo : it.far) : k < it.near * .3 ? it.hi : k < it.near * 1.3 ? it.mid : k < FAR ? it.lo : it.far]; if (!g.count) continue; S[n] = g.start * B; C[n] = g.count; I[n++] = it.slot;
+      if (!it.on || (shadow && it.shade < 0) || it.c.z < -700 !== side) continue; const d = it.c.distanceTo(_e) - it.r; if (d > it.max || (d > 4 && it.r / d < tiny)) continue; if (shadow && d > stats.shadeFar) continue;
+      _s.center.copy(it.c); _s.radius = it.r; if (!_f.intersectsSphere(_s)) continue; const k = d / stats.lod, g = G[shadow ? it.shade : it.mid < 0 ? (k < it.near ? it.hi : k < FAR ? it.lo : it.far) : k < it.near * .3 && !mir ? it.hi : k < it.near * .85 && !(mir && d > 0) ? it.mid : k < FAR ? it.lo : it.far]; if (!g.count) continue; S[n] = g.start * B; C[n] = g.count; I[n++] = it.slot;
     }
     this._multiDrawCount = n; this._indirectTexture.needsUpdate = true;
   }
@@ -99,6 +99,16 @@ export function shadowBody(root, cells = 34) {
     const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (n < 900) continue; const g = cluster(o.geometry, cells), m = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, o.userData.dark || new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })) : new THREE.Mesh(g, new THREE.MeshBasicMaterial());
     if (o.isSkinnedMesh) { m.bindMode = o.bindMode; m.bind(o.skeleton, o.bindMatrix); } m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.layers.set(SHADE); m.castShadow = true; m.frustumCulled = false; o.castShadow = false; o.parent.add(m);
   }
+}
+
+/** 蒙皮主角的倒影代身：材質不變、頂點聚合。回傳 [原本的網格, 代身]，交給 water.swap */
+export function mirrorBody(root, cells = 84) {
+  const hi = [], lo = []; root.traverse(o => { if (o.isMesh && o.visible && o.layers.mask === 1) hi.push(o); });
+  for (const o of [...hi]) {
+    const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (n < 2500 || Array.isArray(o.material)) continue; const g = cluster(o.geometry, cells), m = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, o.material) : new THREE.Mesh(g, o.material);
+    if (o.isSkinnedMesh) { m.bindMode = o.bindMode; m.bind(o.skeleton, o.bindMatrix); } m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.layers.mask = 0; m.frustumCulled = false; o.parent.add(m); lo.push(m);
+  }
+  return [hi, lo];
 }
 
 // ── 靜物收集器 ──
