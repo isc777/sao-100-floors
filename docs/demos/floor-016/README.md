@@ -2,9 +2,14 @@
 
 在倉庫根目錄執行 `python3 -m http.server 8000 -d docs`，開啟 `http://localhost:8000/demos/floor-016/`。加上 `?lang=en` 看英文版。
 
-操作：WASD 移動、Shift 衝刺、左鍵斬擊（按住放劍技）、右鍵彈反、空白鍵閃避、C 跳躍、Tab 鎖定、E 互動、F 回復結晶、G 止血膏、Esc 選單（含日常活動的地點與魚譜）。手機使用共用觸控介面。
+操作：WASD 移動、Shift 衝刺、左鍵斬擊（按住放劍技）、右鍵彈反、空白鍵閃避、C 跳躍、Tab 鎖定、E 互動、F 回復結晶、G 止血膏、J 日誌（任務與情報）、M 地圖、Esc 選單（含日常活動的地點與魚譜）。手機使用共用觸控介面。
 
 `?dev=1` 不寫入存檔，並開放 `window.__f016` 供測試；再加 `&skip=1` 略過登入。
+
+## 可以做什麼
+
+- **主線**：汲水口 → 希婭 → 三座水閘 → [迷根林](../../../floors/floor-016/rootmaze.md) → 鱷魚王琦利克。王躲在五處水潭其中一處，要打倒巡邏隊長，從他們身上的情報推出來。
+- **支線**：十六件，見[總表](../../../floors/floor-016/side-quests.md)。
 
 ## 日常活動
 
@@ -28,37 +33,44 @@
 | `index.html`、`main.js`、`data.js`、`style.css`、`sky.json` | 入口、主迴圈、版面與數值 |
 | `world.js`、`terrain.js`、`town.js`、`wild.js`、`relics.js` | 場景：組裝、地形與碰撞、汲脈鎮、野外、哨站與水閘與王沼 |
 | `kit.js`、`flora.js`、`signs.js` | 可重複的零件、植物、招牌與紀錄板 |
+| `maze.js`、`mazeplan.js`、`rootmaze.js` | 迷宮核心、迷根林的版面、迷根林的畫面 |
+| `hunt.js`、`lair.js`、`lairdata.js` | 找王的推理規則、流程、本層的情報與文字 |
+| `quests.js`、`sidequests.js`、`questprops.js`、`riddle.js`、`journal.js` | 支線引擎、本層十六件內容、任務道具、機關面板、日誌與通知卡 |
 | `batch.js`、`surface.js`、`water.js`、`glow.js`、`air.js`、`detail.js` | 合批、材質、水面、夜燈、空氣與光柱、草與轉移門 |
 | `creatures.js`、`sculpted.js`、`critters.js` | 怪物與 Boss、雕塑模型載入、白鷺等小動物 |
-| `townsfolk.js`、`folk.js`、`life.js` | 四位主線人物、鎮民的關節與表情、作息 |
+| `cast.js`、`folk.js`、`townsfolk.js`、`life.js` | 居民的蒙皮合批、動作、個人習慣、作息 |
+| `hero.js`、`reach.js` | 主角模型與收劍、讓手碰到東西 |
 | `vfx.js`、`sound.js` | 粒子與後製、合成音效 |
 | `classic.html`、`game.js`、`world-data.js` | 舊版世界（@roblox01011），原 `index.html` 改名 |
 | `boss.html` | 換殼隱者決戰（@roblox01011），現為野外菁英 |
+
+`maze`、`hunt`、`lair`、`quests`、`riddle`、`journal`、`cast`、`folk`、`hero`、`batch`、`sculpted` 與第 33 層共用同一份寫法。任務進度、解謎與存檔直接使用共用模組：`docs/shared/quest-log`（S15）、`docs/shared/puzzles`（S18）、`docs/shared/aincrad-save`（S06）。
 
 ## 美術資產
 
 | 檔案 | 內容 |
 | :--- | :--- |
 | `assets/creatures.glb` | 沼澤鱷、鱷魚侍衛、濕地蛙兵、鱷魚王琦利克的雕塑部位，含遠處用的低面數版 |
-| `assets/townsfolk.glb` | 塔莉亞、巴魯、奧倫、希婭，外貌依 `floors/floor-016/npcs/` 角色卡 |
-| `assets/folk.glb` | 盧卡、烏瑪、哈坎、佩塔、東戈的部位（Meshopt 壓縮） |
+| `assets/hero.glb` | 主角。骨架與動作沿用 `floor-001/models/player-run.glb` |
+| `assets/cast.glb` | 九位居民，近、中、遠三種面數；主線四位的外貌依 `floors/floor-016/npcs/` 角色卡 |
 | `assets/flora.webp` | 葉叢、蕨、垂藤、睡蓮等植物圖集 |
 | `bark`、`deck`、`grain`、`leaf`、`moss`、`mud`、`rust`、`salt`、`stone`、`thatch`、`weave` | 可拼接材質，`-n` 為法線與粗糙度 |
 | `assets/flow.webp`、`assets/marks.webp` | 粒子動畫圖集；刀光筆絲、爆閃、飛濺環、雲霧 |
-| `assets/*.py`、`assets/squeeze.mjs`、`assets/import-part.mjs` | 產生、壓縮與替換上列資產的程式 |
+| `assets/cast/` | 角色製作程式與說明 |
+| `assets/*.py`、`assets/squeeze.mjs`、`assets/import-part.mjs` | 產生、壓縮與替換其他資產的程式 |
 
-貼圖與模型全部由這些程式運算產生，沒有外部素材，也不是生圖模型的輸出。手感參考 [miguels-revenge](https://github.com/Zzz12121/miguels-revenge) 的分層命中與頓幀做法，未使用該專案的檔案或程式碼。
+**主角與居民**由本專案的共用模型改作（`docs/shared/models/` 與 `docs/demos/floor-001/models/`，CC BY-SA 4.0），拆成部位後換上自製的服裝、頭髮與動畫風五官，成品同樣以 CC BY-SA 4.0 釋出。用到哪些檔案、怎麼重做，見 [`assets/cast/README.md`](./assets/cast/README.md)。
+
+貼圖、怪物與植物全部由程式運算產生，沒有外部素材，也不是生圖模型的輸出。手感參考 [miguels-revenge](https://github.com/Zzz12121/miguels-revenge) 的分層命中與頓幀做法，未使用該專案的檔案或程式碼。
 
 重新產生（需要 numpy、scipy、scikit-image、fast-simplification、Pillow）：
 
 - 怪物：`python3 assets/bake-creatures.py assets`
-- 主線人物：`python3 assets/bake-townsfolk.py assets`
-- 鎮民：`python3 assets/bake-folk.py 輸出資料夾`，再用 `node assets/squeeze.mjs 輸入.glb 輸出.glb` 壓縮
 - 材質：`python3 assets/bake-tiles.py`；植物：`python3 assets/bake-flora.py`；粒子：`python3 assets/bake-vfx.py assets`
 
 ### 換成 AI 生成的模型
 
-`creatures.glb`、`townsfolk.glb`、`folk.glb` 裡每個部位都有自己的節點名稱。同名替換就會生效，遊戲程式不用改。
+`creatures.glb` 裡每個部位都有自己的節點名稱。同名替換就會生效，遊戲程式不用改。
 
 1. **生成**：用下列主體描述，後面接上 [`ART_DIRECTION_BIBLE.md`](../../../ART_DIRECTION_BIBLE.md) 第 4 節的鎖定詞，一次生成一個部位。
 
@@ -80,7 +92,7 @@
 
 3. **檢查**：確認來源與授權，把工具與提示詞記在這份文件。單檔上限 3 MB。硬邊物件的面數要給多一點，貼圖細節才留得住。
 
-匯入流程已用倉庫裡的共用模型實測，包括在遊戲裡載入；本層的怪物與鎮民目前都由程式雕塑，沒有使用生成模型。
+匯入流程已用倉庫裡的共用模型實測，包括在遊戲裡載入；本層的怪物目前由程式雕塑，沒有使用生成模型。
 
 ### 換成生圖模型的特效遮罩
 
@@ -116,17 +128,18 @@
 
 | 場景 | 繪製次數 | 三角形 | 規範上限 |
 | :--- | :--- | :--- | :--- |
-| 汲脈鎮四個取樣點 | 94–100 | 96–111 萬 | 120 次、120 萬 |
-| 雨林與深水 | 116–129 | 93–106 萬 | 150 次、120 萬 |
-| 競舟全程 | 81–115 | 64–88 萬 | 150 次、120 萬 |
-| Boss 戰（含特效） | 最多 127 | 最多 99 萬 | 150 次、120 萬 |
+| 汲脈鎮 | 最多 105 | 最多 99 萬 | 120 次、120 萬 |
+| 雨林與深水 | 最多 126 | 最多 101 萬 | 150 次、120 萬 |
+| 迷根林四個取樣點 | 最多 105 | 最多 68 萬 | 150 次、120 萬 |
+| 競舟全程 | 最多 87 | 最多 54 萬 | 150 次、120 萬 |
+| 王沼（鏡頭轉一圈）、Boss 戰 | 最多 115 | 最多 101 萬 | 150 次、120 萬 |
 
-素材貼圖約佔顯示記憶體 166 MB（上限 180 MB）。
+素材貼圖約佔顯示記憶體 163 MB（上限 180 MB）。
 
-已用自動化測試走過：主線全程、20 座倒木與根橋、小怪十招的命中與閃避、Boss 三階段、死亡與重來、特效資源釋放、三種畫質切換、觸控介面、離線版。測試中的 Boss 段會補滿生命，比賽由電腦代打，只驗流程，不代表難度適合真人。
+已用自動化測試走過：主線全程、迷根林的進出與倒下重來、十六件支線的每個分支、20 座倒木與根橋、小怪十招的命中與閃避、Boss 三階段、死亡與重來、特效資源釋放、三種畫質切換、觸控介面、離線版。測試會傳送、補滿生命並直接擊倒敵人，比賽由電腦代打，只驗流程，不代表難度適合真人。
 
 尚未驗證：真實顯示卡上的影格率、真人難度、真實手機的手感。
 
-尚未實作：四個支線、店家買賣、室內。
+尚未實作：店家買賣、室內。
 
 AI 協作：場景、角色、程式與合成音效由 AI 協助製作，`human_reviewed: false`。設定見 [`floors/floor-016/`](../../../floors/floor-016/README.md)。
