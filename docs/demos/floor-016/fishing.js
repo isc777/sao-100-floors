@@ -1,5 +1,5 @@
 // 釣魚：規則用共用的 minigames/fishing.js（蓄力拋竿、試咬、咬鉤、張力拉扯），畫面全在場景裡演出。
-// 西棧橋、溼木哨站的木台與船上都能拋竿；魚種看地點、時辰、天氣與拋出的距離。
+// 西棧橋、濕木哨站的木台與船上都能拋竿；魚種看地點、時辰、天氣與拋出的距離。
 // 魚的價錢與難度未經真人測試。ai_assisted: true，human_reviewed: false。
 import * as THREE from 'three';
 import { createFishing } from '../../shared/minigames/fishing.js';
