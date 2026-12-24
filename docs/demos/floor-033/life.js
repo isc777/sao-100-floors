@@ -75,11 +75,16 @@ export function createLife({ scene, world, pools, floorAt, player, clock }) {
       }
       const C = CORRAL; for (const h of horses) {
         const d = Math.hypot(h.pos.x - cam.x, h.pos.z - cam.z); h.group.visible = d < 125; if (!h.group.visible) continue; h.love = Math.max(0, h.love - dt);
-        if (h.d.roam) { if (h.goal) { far.set(h.goal.x - h.pos.x, 0, h.goal.z - h.pos.z); const l = far.length(), e = wrap(Math.atan2(far.x, far.z) - h.yaw); h.yaw += clamp(e, -.75 * dt, .75 * dt); h.speed += ((Math.min(.95, l * .7 + .1) * clamp(1.15 - Math.abs(e) * .8, .22, 1)) - h.speed) * Math.min(1, dt * 2.4); h.pos.x += Math.sin(h.yaw) * h.speed * dt; h.pos.z += Math.cos(h.yaw) * h.speed * dt; h.pos.x = clamp(h.pos.x, C.x0 + 1.5, C.x1 - 1.5); h.pos.z = clamp(h.pos.z, C.z0 + 1.4, C.z1 - 1.4); for (const o of horses) if (o !== h) { const ax = h.pos.x - o.pos.x, az = h.pos.z - o.pos.z, m = Math.hypot(ax, az); if (m < 2.2 && m > .01) { h.pos.x += ax / m * (2.2 - m) * dt * 2; h.pos.z += az / m * (2.2 - m) * dt * 2; } } h.pos.y = floorAt(h.pos.x, h.pos.z, 1); h.base = 'walk'; if (l < .5 || (h.wait -= dt) < 0) { h.goal = null; h.base = Math.random() < .75 ? 'graze' : 'stand'; h.wait = 9 + Math.random() * 14; h.speed = 0; } }
+        if (h.d.roam && !h.out && !h.held) { if (h.goal) { far.set(h.goal.x - h.pos.x, 0, h.goal.z - h.pos.z); const l = far.length(), e = wrap(Math.atan2(far.x, far.z) - h.yaw); h.yaw += clamp(e, -.75 * dt, .75 * dt); h.speed += ((Math.min(.95, l * .7 + .1) * clamp(1.15 - Math.abs(e) * .8, .22, 1)) - h.speed) * Math.min(1, dt * 2.4); h.pos.x += Math.sin(h.yaw) * h.speed * dt; h.pos.z += Math.cos(h.yaw) * h.speed * dt; h.pos.x = clamp(h.pos.x, C.x0 + 1.5, C.x1 - 1.5); h.pos.z = clamp(h.pos.z, C.z0 + 1.4, C.z1 - 1.4); for (const o of horses) if (o !== h) { const ax = h.pos.x - o.pos.x, az = h.pos.z - o.pos.z, m = Math.hypot(ax, az); if (m < 2.2 && m > .01) { h.pos.x += ax / m * (2.2 - m) * dt * 2; h.pos.z += az / m * (2.2 - m) * dt * 2; } } h.pos.y = floorAt(h.pos.x, h.pos.z, 1); h.base = 'walk'; if (l < .5 || (h.wait -= dt) < 0) { h.goal = null; h.base = Math.random() < .75 ? 'graze' : 'stand'; h.wait = 9 + Math.random() * 14; h.speed = 0; } }
           else if ((h.wait -= dt) < 0) { h.goal = { x: C.x0 + 2.6 + Math.random() * (C.x1 - C.x0 - 6.4), z: C.z0 + 5 + Math.random() * (C.z1 - C.z0 - 7) }; h.wait = 24; } }
         h.group.rotation.y = h.yaw; h.solid.x = h.pos.x; h.solid.z = h.pos.z; if (d < 40 || (h.skip = !h.skip)) h.update(t, d < 40 ? dt : dt * 2);
       }
     },
   };
+  /** 把馬牽著走；free() 後回到馬欄 */
+  api.lead = id => { const h = horses.find(q => q.d.id === id), [x, z] = h.d.at || h.d.roam; h.held = true; h.solid.off = true; h.speed = 0; return { pos: h.pos, g: h.group, home: { x, y: h.pos.y, z, h: 2.6 }, turn(a) { h.yaw = a; }, p: { arms: '', o: {}, get base() { return h.base; }, set base(v) { h.base = v === 'stand' ? 'stand' : 'walk'; }, get speed() { return h.speed; }, set speed(v) { h.speed = v; } }, free() { h.held = false; h.solid.off = false; h.out = null; back(h); } }; };
+  /** 跑出馬欄的馬：s 為 { id, x, z }；沒有就全部回到馬欄 */
+  api.stray = s => { for (const h of horses) { if (h.held) continue; if (s && h.d.id === s.id) { if (!h.out) { h.out = s; h.goal = null; h.speed = 0; h.base = 'stand'; h.yaw = 2.2; h.pos.set(s.x, floorAt(s.x, s.z, 1), s.z); } } else if (h.out) { h.out = null; back(h); } } };
+  function back(h) { const [x, z] = h.d.at || h.d.roam; h.pos.set(x, floorAt(x, z, 1), z); h.goal = null; h.base = 'stand'; h.speed = 0; h.wait = 6; }
   api.arrange(true); return api;
 }

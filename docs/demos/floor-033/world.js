@@ -2,6 +2,7 @@
 // 靜物全部進 batch.js 的收集器：同材質只送一次繪製，遠處換低面數，陰影另有代身。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addQuestProps } from './questprops.js';
 import { TOWN, ARENA, MINE, BELLS, WORLD_R, RANGE, CORRAL, BUILDINGS, inTown } from './data.js';
 import { heightMap, createGrass, portalMesh } from './detail.js';
 import { cluster, Batch, box, statics, tileGeo, packed, empty } from './batch.js';
@@ -75,7 +76,7 @@ export function buildWorld(scene) {
   for (let z = -400; z < 400; z += 40) for (let x = -400; x < 400; x += 40) { const d = Math.hypot(x + 20, z + 20); if (d > 470) continue; const lo = tileGeo(x, z, 40, d > 290 ? 8 : 5, height, paint, 2.4); B.tile('sand', d > 290 ? lo : tileGeo(x, z, 40, 30, height, paint), lo, 58); }
   const white = new THREE.Color(1, 1, 1), po = {}, heap = (x, z, rx, rz, h, yaw = 0) => { const g = drift(x, z, rx, rz, h, yaw, height, c => c.copy(white)), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { paint(po, p.getX(i), p.getZ(i), p.getY(i), 0); uv.setXY(i, po.u * .5, 0); } const hi = packed(g, new THREE.Color(.97, .93, .88)); B.tile('sand', hi, empty(hi), 46); };
   const ctx = { B, R, Q, scene, solids, decks, rooms, movers, lamps, heap, storm, wind, camP, spots, height, signs: signs.geo };
-  ctx.kit = createKit(B); const TOWNKIT = buildTown(ctx); buildSaloon(ctx, TOWNKIT); buildRange(ctx); const kit = ctx.kit;
+  ctx.kit = createKit(B); addQuestProps(B, ctx.kit); const TOWNKIT = buildTown(ctx); buildSaloon(ctx, TOWNKIT); buildRange(ctx); const kit = ctx.kit;
 
   // 遠景：沙海延伸到地平線，台地與鋼骨巨柱在霧裡只剩輪廓
   { const rg = new THREE.RingGeometry(380, 1500, 72, 9).rotateX(-Math.PI / 2), p = rg.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z); p.setY(i, height(x, z) * 1.5 + 9 * Math.sin(x * .012 + 1) * Math.sin(z * .014) - 3 - Math.max(0, d - 400) * .01); } rg.computeVertexNormals(); const g = packed(rg, 0xe0b27c), a = g.attributes.color; for (let i = 0; i < a.count; i++) a.setW(i, 0); B.tile('far', g, g);

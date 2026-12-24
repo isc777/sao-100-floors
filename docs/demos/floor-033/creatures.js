@@ -21,7 +21,7 @@ let facet = null; function compound() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 3); return facet = share(new THREE.MeshPhysicalMaterial({ color: 0x5a150a, roughness: .2, bumpMap: t, bumpScale: 1.5, emissive: 0x8a1c08, emissiveIntensity: .35, emissiveMap: t, iridescence: .7, iridescenceIOR: 1.6 }));
 }
 /** 翅膜與翅脈 */
-let wing = null; function wingParts() {
+let redWing = null, wing = null; function wingParts() {
   if (wing) return wing; const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d'), W = (x, y) => [x / 1.8 * 512, 96 - y * 210]; g.fillStyle = 'rgba(255,214,150,.30)'; g.fillRect(0, 0, 512, 192); const im = g.createLinearGradient(0, 0, 512, 0); im.addColorStop(0, 'rgba(120,60,20,.45)'); im.addColorStop(.3, 'rgba(200,130,60,.12)'); im.addColorStop(1, 'rgba(150,84,30,.3)'); g.fillStyle = im; g.fillRect(0, 0, 512, 192);
   g.strokeStyle = 'rgba(48,24,12,.95)'; g.lineCap = 'round'; const line = (w, ...p) => { g.lineWidth = w; g.beginPath(); g.moveTo(...W(...p[0])); g.bezierCurveTo(...W(...p[1]), ...W(...p[2]), ...W(...p[3])); g.stroke(); };
   line(7, [0, 0], [.5, .3], [1.4, .37], [1.74, .12]); line(4, [0, 0], [.5, .18], [1.1, .26], [1.5, .2]); line(3, [0, 0], [.5, .06], [1.1, .08], [1.66, .02]); line(3, [0, 0], [.4, -.04], [.9, -.1], [1.4, -.13]); line(3, [0, 0], [.3, -.1], [.6, -.18], [.9, -.2]);
@@ -31,12 +31,12 @@ let wing = null; function wingParts() {
   return wing = [geo, share(new THREE.MeshPhysicalMaterial({ map: t, transparent: true, roughness: .18, side: THREE.DoubleSide, depthWrite: false, iridescence: .8, iridescenceIOR: 1.4 })), share(new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false }))];
 }
 
-export function createWasp() {
+export function createWasp({ red = false } = {}) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); put(body, 'w_body', SMALL); const abd = new THREE.Group(); abd.position.z = -.3; body.add(abd); put(abd, 'w_abd', SMALL);
   const drop = part(abd, S, share_VENOM(), [0, -.5, -1.9], [.03, .045, .03]); // 螫針上的毒液
   const feelers = [-1, 1].map(k => { part(body, S, compound(), [k * .215, .055, .735], [.105, .165, .118]); const a = new THREE.Group(); a.position.set(k * .07, .2, .82); body.add(a); part(a, C, SMALL_DARK(), [k * .03, .13, .05], [.022, .28, .022], [.35, 0, -k * .2]); part(a, S, SMALL_DARK(), [k * .058, .27, .1], [.026, .026, .026]); part(a, C, SMALL_DARK(), [k * .12, .3, .3], [.02, .42, .02], [1.45, 0, -k * .3]); return a; });
   // 翅膀拍得太快，肉眼看到的是殘影：每片翅疊兩片半透明的前後相位
-  const [wg, wm, wf] = wingParts(), wings = []; for (const k of [-1, 1]) for (const [z, s] of [[.24, 1], [-.05, .72]]) for (const ghost of [0, 1, 2]) { const w = new THREE.Group(); w.position.set(k * .18, .28, z); const m = new THREE.Mesh(wg, ghost ? wf : wm); m.scale.set(k * s, 1, s); m.rotation.y = k * .22; w.add(m); body.add(w); wings.push([w, k, ghost, z < 0 ? .5 : 0]); }
+  const [wg, ...wp] = wingParts(), [wm, wf] = red ? redWing ||= wp.map((q, i) => { const n = share(q.clone()); n.color.set(i ? 0xff3a1c : 0xff5a34); return n; }) : wp, wings = []; for (const k of [-1, 1]) for (const [z, s] of [[.24, 1], [-.05, .72]]) for (const ghost of [0, 1, 2]) { const w = new THREE.Group(); w.position.set(k * .18, .28, z); const m = new THREE.Mesh(wg, ghost ? wf : wm); m.scale.set(k * s, 1, s); m.rotation.y = k * .22; w.add(m); body.add(w); wings.push([w, k, ghost, z < 0 ? .5 : 0]); }
   const legs = []; for (const k of [-1, 1]) for (let i = 0; i < 3; i++) { const l = new THREE.Group(); l.position.set(k * .2, -.22, .32 - i * .22); const m = pair(l, 'w_leg', k, SMALL, [0, 0, 0], .85 + i * .1); m.rotation.y = k * (i - 1) * .5; body.add(l); legs.push([l, k, i]); }
   g.scale.setScalar(1.25); let lag = 0;
   return { group: g, height: 2.6, dispose: () => disposeCreature(g),
