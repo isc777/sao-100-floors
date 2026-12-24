@@ -1,7 +1,25 @@
 from bake import *; import head, gear; from gear import *
+def cut_half(c, F, snap=.0015):
+    """沿 x=0 切開，只留 x<=0 那半：跨過中線的三角形真的切斷，不留重疊的薄片"""
+    c = dict(c); P = c['P'].astype('f8').copy(); used = np.unique(F); m = used[np.abs(P[used, 0]) < snap]; P[m, 0] = 0; x = P[:, 0]; n = len(P); s = np.sign(x[F]).astype(int); keep = (s <= 0).all(1) & (s < 0).any(1); cross = (s < 0).any(1) & (s > 0).any(1); A, B, out = [], [], [F[keep]]
+    def at(a, b): A.append(a); B.append(b); return n + len(A) - 1 # a 在左、b 在右，兩邊算出來的切點才會一樣
+    T = []
+    for f, g in zip(F[cross], s[cross]):
+        poly = []
+        for k in range(3):
+            a, b, u, v = f[k], f[(k + 1) % 3], g[k], g[(k + 1) % 3]
+            if u <= 0: poly.append(a)
+            if u * v < 0: poly.append(at(a, b) if u < 0 else at(b, a))
+        T += [(poly[0], poly[k], poly[k + 1]) for k in range(1, len(poly) - 1)]
+    a, b = np.array(A), np.array(B); t = x[a] / (x[a] - x[b]); c['P'] = P
+    for k, v in c.items():
+        if k != 'F': e = np.where(t < .5, a, b); q = t.reshape((-1,) + (1,) * (v.ndim - 1)); c[k] = np.concatenate([v, v[e] if v.dtype == bool or v.dtype.kind in 'iu' else (v[a] * (1 - q) + v[b] * q).astype(v.dtype)])
+    c['P'][n:, 0] = 0; return c, np.concatenate(out + [np.array(T, F.dtype)])
 def mirror_low(c, y0):
     """腰以下取右半身鏡射：去掉融在一起的佩劍"""
-    c = dict(c); P, F, W = c['P'], c['F'], c['W']; q = Q(c); body = (q.y < y0) & (q.arm < .5) & ~q.cape | q.cape; half = F[body & (q.x < .003)]; rest = F[~body]; used = np.unique(half); P = P.copy(); m = used[np.abs(P[used, 0]) < .004]; P[m, 0] = 0; n = len(P); sw = [NAMES.index(b[:-1] + {'L': 'R', 'R': 'L'}[b[-1]]) if b[-1] in 'LR' else i for i, b in enumerate(NAMES)]; M = np.array([-1, 1, 1]); o = {k: np.concatenate([v, v]) for k, v in c.items() if k != 'F'}; o['P'] = np.concatenate([P, P * M]).astype('f4'); o['N'] = np.concatenate([c['N'], c['N'] * M]).astype('f4'); o['W'] = np.concatenate([W, W[:, sw]]); o['F'] = np.concatenate([rest, half, half[:, ::-1] + n]); return o
+    q = Q(c); body = (q.y < y0) & (q.arm < .5) & ~q.cape | q.cape; rest = c['F'][~body]; c, half = cut_half(c, c['F'][body]); n = len(c['P']); sw = [NAMES.index(b[:-1] + {'L': 'R', 'R': 'L'}[b[-1]]) if b[-1] in 'LR' else i for i, b in enumerate(NAMES)]; M = np.array([-1, 1, 1])
+    mid = np.unique(half); mid = mid[c['P'][mid, 0] == 0]; c['W'] = c['W'].copy(); c['W'][mid] = (c['W'][mid] + c['W'][mid][:, sw]) / 2; c['N'] = c['N'].copy(); c['N'][mid, 0] *= .15; c['N'] /= np.linalg.norm(c['N'], axis=1, keepdims=True) + 1e-9 # 中線的權重與法線左右一致，接縫才不會裂開
+    o = {k: np.concatenate([v, v]) for k, v in c.items() if k != 'F'}; o['P'] = np.concatenate([c['P'], c['P'] * M]).astype('f4'); o['N'] = np.concatenate([c['N'], c['N'] * M]).astype('f4'); o['W'] = np.concatenate([c['W'], c['W'][:, sw]]); o['F'] = np.concatenate([rest, half, half[:, ::-1] + n]); return o
 SKIN, HAIR = (243, 200, 168), (104, 80, 72)
 LOOK = dict(skin='#f3c8a8', iris='#8a4a30', brow='#3a2822', lash='#1b1210', browh=1.15, browt=.35, browy=.0105, size=1.04, smile=.0012, hair=HAIR, hairsel=lambda h, s, v, p: (v < .72) & (p[:, 1] > 1.40))
 def recolor(px):
