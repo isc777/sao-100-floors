@@ -35,6 +35,17 @@ lighting:
   night_ambient_source: "鎮上騎樓的油燈與人工星幕"
   steel_castle_visibility: "上層底盤的鏽蝕鋼骨垂進荒漠，天氣好時整座廢都上方都看得到"
 
+# 舊蓄水道為 AI 新增，待層主審閱
+zones:
+  - zone_id: "floor-033-old-waterworks"
+    name_zh: "舊蓄水道"
+    zone_tag: labyrinth
+    spawn: false
+    canon_status: "AI 新增，待層主審閱"
+    temp_c_range: [19.0, 24.0]
+    humidity_percent_range: [18, 55]
+    note: "廢都地下的石砌水道，三口沉鐘都響過才進得去；風聲停了，只剩沙往下流的聲音，光從頂上的裂縫漏下來"
+
 sensory_details:
   olfactory_scents:
     - source: "風"
