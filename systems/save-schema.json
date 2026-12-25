@@ -49,6 +49,16 @@
         "last_attack_bonuses": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "resume": {
+          "type": "object",
+          "description": "Suggested place to continue from. Only used while floor equals current_floor. A floor that cannot find the scene uses its own default entrance. If only the safe point is missing, the floor keeps the scene and chooses where to place the player.",
+          "required": ["floor", "scene", "safe_point"],
+          "properties": {
+            "floor": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "scene": { "type": ["string", "null"] },
+            "safe_point": { "type": ["string", "null"] }
+          }
         }
       }
     },
@@ -128,6 +138,9 @@
         "written_by": { "type": "string", "pattern": "^f[0-9]{3}$" },
         "placeholder_player": { "type": "boolean", "description": "true = the player block still holds defaults from a floor without a level system; a floor with one may overwrite it." },
         "migrated_from": { "type": "string" },
+        "save_id": { "type": "string", "description": "Random id of the main save this text belongs to, written by the shared module. Never taken over from an imported file or from sao_save_state." },
+        "digest": { "type": "string", "description": "Checksum of this save without this field, written by the shared module. A mismatch means another writer changed the content." },
+        "legacy_digest": { "type": "string", "description": "Checksum of the sao_save_state text this save has already dealt with (merged or quarantined). Travels with copies, so it is a hint, not proof that this browser holds that text." },
         "key_item_log": {
           "type": "array",
           "maxItems": 50,

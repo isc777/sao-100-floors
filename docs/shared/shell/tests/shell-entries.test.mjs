@@ -11,7 +11,11 @@ function world({ buildState, openMenu, controller } = {}) {
   const order = [];
   const logs = { errors: [], warns: [] };
   const input = { owner: 'scene', setOwner(next, reason) { this.owner = next; order.push(`owner:${next}${reason ? `(${reason})` : ''}`); } };
+  const toasts = [];
   const ui = {
+    toasts,
+    toastThrows: false,
+    toast(text) { toasts.push(text); if (this.toastThrows) throw new Error('提示壞了'); },
     menuOpen: false,
     openMenu(state) { order.push('ui.openMenu'); if (openMenu) openMenu(state); this.menuOpen = true; },
     closeMenu() { order.push('ui.closeMenu'); this.menuOpen = false; },
@@ -91,3 +95,56 @@ test('除錯入口 debug：讀得到場景的狀態；沒有、丟錯都回 null
   assert.equal(w.entries.debug(), null);
   assert.equal(w.logs.warns.length, 1);
 });
+
+test('開選單：組內容丟錯：焦點還給場景（滑鼠點選單鈕時焦點已在按鈕上），操作權不動，之後可以再開', OPTS, () => {
+  let fail = true;
+  const w = world({ buildState: () => { if (fail) throw new Error('組內容壞了'); return { where: 'x' }; } });
+  w.entries.openMenu();
+  assert.equal(w.focuses.length, 1, '焦點還給場景');
+  assert.equal(w.input.owner, 'scene');
+  assert.equal(w.order.includes('owner:menu'), false, '操作權沒有交給選單');
+  assert.equal(w.ui.menuOpen, false);
+  assert.equal(w.logs.errors.length, 1);
+  fail = false;
+  w.entries.openMenu();
+  assert.equal(w.input.owner, 'menu');
+  assert.equal(w.ui.menuOpen, true);
+});
+
+test('開選單：組內容丟錯而且場景的 focus 也丟錯：記警告，不丟錯', OPTS, () => {
+  const controller = { current: { instance: { focus: () => { throw new Error('焦點壞了'); } } }, travel: async () => true };
+  const w = world({ controller, buildState: () => { throw new Error('組內容壞了'); } });
+  assert.doesNotThrow(() => w.entries.openMenu());
+  assert.equal(w.input.owner, 'scene');
+  assert.equal(w.logs.warns.length, 1);
+});
+
+const MENU_FAILED_TEXT = '選單現在開不了，請再試一次';
+
+test('開選單：組內容丟錯：畫面上顯示一次提示', OPTS, () => {
+  const w = world({ buildState: () => { throw new Error('組內容壞了'); } });
+  w.entries.openMenu();
+  assert.deepEqual(w.ui.toasts, [MENU_FAILED_TEXT]);
+});
+
+test('開選單：ui.openMenu 丟錯：畫面上顯示同一句提示一次', OPTS, () => {
+  const w = world({ openMenu: () => { throw new Error('開選單壞了'); } });
+  w.entries.openMenu();
+  assert.deepEqual(w.ui.toasts, [MENU_FAILED_TEXT]);
+});
+
+test('開選單：成功時不顯示提示', OPTS, () => {
+  const w = world();
+  w.entries.openMenu();
+  assert.deepEqual(w.ui.toasts, []);
+});
+
+for (const [label, options] of [['組內容丟錯', { buildState: () => { throw new Error('組內容壞了'); } }], ['ui.openMenu 丟錯', { openMenu: () => { throw new Error('開選單壞了'); } }]]) {
+  test(`開選單：${label}，提示函式也丟錯：openMenu 照常返回，操作權在場景`, OPTS, () => {
+    const w = world(options);
+    w.ui.toastThrows = true;
+    assert.doesNotThrow(() => w.entries.openMenu());
+    assert.equal(w.input.owner, 'scene');
+    assert.equal(w.ui.toasts.length, 1);
+  });
+}
