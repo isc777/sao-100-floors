@@ -27,6 +27,7 @@ import { LAIR } from './lairdata.js';
 import { createCards, createJournal } from './journal.js';
 import { createQuests } from './quests.js';
 import { SIDE } from './sidequests.js';
+import { breathe, createFps, createPace, loginKeys, progress, software } from './smooth.js';
 import { LANG, tr, ZONES, SPAWN, TOWN, ARENA, NPCS, LINES, QUEST, MOBS, MOB_DEF, MOVES, BOSS, inTown, isSafe, inMaze } from './data.js';
 
 const $ = id => document.getElementById(id), L = (zh, en) => (LANG === 'en' ? en : zh), Q = new URLSearchParams(location.search);
@@ -47,15 +48,17 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 3), hemi = new THREE.Hemisphere
 sun.castShadow = true; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 260 });
 scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xe0bd8c, .0032);
 const TIERS = { high: [1.55, 2048, 'high', 8, 1], medium: [1.25, 2048, 'medium', 4, .8], low: [.85, 1024, 'mobile', 1, .55] }; // 像素密度、陰影、天空、斜看取樣、精細距離
-let sky = null, flatEnv = null; let autoTier = touch ? 'low' : 'medium', slowT = 0, stall = 0; const tier = () => (TIERS[prefs.quality] ? prefs.quality : autoTier);
-/** 自動畫質：連續約 5 秒低於 30 幀就降為低畫質（關後製、減草與粒子） */
-function watchSpeed(raw) { if (DEV || autoTier === 'low' || TIERS[prefs.quality] || document.hidden) return; if (raw > .5) { if (++stall < 5) return; } else stall = 0; // 偶爾一次卡頓不算，連續才降畫質
-  slowT = raw > .034 ? slowT + raw : Math.max(0, slowT - raw * 2); if (slowT > 5) { autoTier = 'low'; applyQuality(); } }
-function applyQuality() { vfx.setQuality(tier()); world.setQuality(tier()); const [dpr, sh, sq, an, near] = TIERS[tier()]; setAniso(DEV ? +(Q.get('aniso') || 1) : an); stats.lod = near; renderer.setPixelRatio(Math.min(devicePixelRatio, dpr)); if (sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } sky?.setQuality(sq); resize(); }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+let sky = null, flatEnv = null; const soft = !DEV && software(renderer);
+const pace = createPace({ off: () => DEV || !!TIERS[prefs.quality], start: touch ? 'low' : 'medium', soft, apply: () => applyQuality(), rescale: () => density(), lowered: () => toast(L('畫面跑得慢，已自動改用「流暢」畫質。選單裡可以調回來', 'Running slowly, so quality is now set to Fast. You can change it in the menu'), 6) });
+const tier = () => (TIERS[prefs.quality] ? prefs.quality : pace.tier), fps = createFps(() => pace.scale);
+function density() { renderer.setPixelRatio(Math.min(devicePixelRatio, TIERS[tier()][0]) * pace.scale); resize(); }
+function applyQuality() { vfx.setQuality(tier()); world.setQuality(tier()); const [, sh, sq, an, near] = TIERS[tier()]; setAniso(DEV ? +(Q.get('aniso') || 1) : an); stats.lod = near; if (sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } sky?.setQuality(sq); density(); }
+let drawn = -1e9; // 上次畫到螢幕的時間；歸零就會馬上重畫
+function resize() { drawn = -1e9; renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
 // ── 狀態 ──
+await progress(.12);
 const HP = hpMax(48), sound = createSound(), clock = new AincradClock(), world = buildWorld(scene);
 const P = { pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z), yaw: Math.PI, hp: HP, speed: 0, phase: 0, air: 0, vy: 0, act: 0, busy: '', combo: 0, comboT: 0, inv: 0, parry: 0, dodge: 0, counter: 0, lunge: 0, lungeT: 0, trail: 0, trailCol: 0, step: null, bank: 0, dir: new THREE.Vector3(), poison: 0, crystals: 3, ground: 0, lift: 0, dead: false, combat: 0, sprint: false };
 /** 腳下高度：沙地、棧道、台階與酒館樓上；y 是目前站的高度，只踩得上半步以內的面 */
@@ -69,7 +72,7 @@ const mobs = [], npcs = [], fx = [], pools = createPools(scene), cards = createC
 const toast = (() => { let h; return (s, sec = 2.6) => { const e = $('toast'); e.textContent = s; e.classList.toggle('on', !!s); clearTimeout(h); h = setTimeout(() => e.classList.remove('on'), sec * 1000); }; })();
 function label(cls = '') { const e = document.createElement('div'); e.className = cls; $('labels').append(e); return e; }
 const proj = new THREE.Vector3();
-function place(e, x, y, z, max = 60) { proj.set(x, y, z); const d = proj.distanceTo(camera.position); proj.project(camera); const on = proj.z < 1 && d < max && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1; e.style.display = on ? '' : 'none'; if (on) e.style.transform = `translate(${((proj.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - proj.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; return on; }
+function place(e, x, y, z, max = 60) { proj.set(x, y, z); const d = proj.distanceTo(camera.position); proj.project(camera); const on = proj.z < 1 && d < max && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1; const show = on ? '' : 'none', at = `translate(${((proj.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - proj.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; if (e.style.display !== show) e.style.display = show; if (on && e._at !== at) e.style.transform = e._at = at; return on; }
 function damageText(x, y, z, text, cls = '') { const e = label('dmg ' + cls); e.textContent = text; fx.push({ t: 0, life: .9, step(k) { place(e, x, y + k * 1.3, z); e.style.opacity = 1 - k * k; }, end: () => e.remove() }); }
 const vfx = createVfx(scene, { reduce: () => prefs.reduce }), post = createPost(renderer, { warm: [1.05, 1.01, .95], shade: [.97, .98, 1.05], bloom: .42 });
 /** 沙塵；n 與 size 沿用舊呼叫的大小感 */
@@ -182,6 +185,11 @@ function interact() {
   if (target.kind === 'npc') talk(target.o); else if (target.kind === 'folk') greet(target); else if (target.kind === 'horse') return feed(target.h); else if (target.kind === 'range') yard(); else if (target.kind === 'seat') return sit(target.o);
   else { const b = target.o; b.ring(); sound.play('bell'); cam.shake = .25; if (!save.bells.includes(b.id)) { save.bells.push(b.id); persist(); } drawQuest(); if (save.bells.length === 3 && save.step === 3) advance(4); else toast(L(`${b.name.zh}的震動沿著沙地傳向北方`, `The ${b.name.en} shakes the sand to the north`)); }
   return true;
+}
+/** 附近沒有東西時也要有反應，不然會以為按鍵壞了 */
+function reachOut() {
+  if (target || talking || P.dead || game) return interact(); const n = npcs.filter(n => !n.held).map(n => [n.pos.distanceTo(P.pos), n]).sort((a, b) => a[0] - b[0])[0];
+  toast(n?.[0] < 10 ? L(`再靠近${tr(n[1].name)}一點`, `Step closer to ${tr(n[1].name)}`) : L('這裡沒有可以互動的東西，靠近人或物品會出現 [E]', 'Nothing to use here. [E] appears when you are close to someone or something')); return false;
 }
 function findTarget() {
   target = null; let best = 3.4; if (!P.dead && !sitting) target = lair?.target() || quests?.target() || null; if (target) best = 0;
@@ -358,7 +366,7 @@ addEventListener('keydown', e => {
   if (paused || talking) return; if ((e.code === 'KeyJ' || e.code === 'KeyM') && !game && !P.dead) { e.preventDefault(); journal.show(e.code === 'KeyM' ? 'intel' : undefined); return; } if (e.target.closest?.('button') && ['Space', 'Enter', 'Tab'].includes(e.code)) return;
   if (DIR[e.code]) { input[DIR[e.code]] = 1; e.preventDefault(); return; }
   if (e.code === 'ShiftLeft') { P.sprint = true; return; } if (e.repeat) return;
-  const f = { Space: dodge, KeyE: interact, KeyF: crystal, KeyG: antidote, KeyC: jump, Tab: toggleLock }[e.code]; if (f) { e.preventDefault(); press(f); }
+  const f = { Space: dodge, KeyE: reachOut, KeyF: crystal, KeyG: antidote, KeyC: jump, Tab: toggleLock }[e.code]; if (f) { e.preventDefault(); press(f); }
 });
 addEventListener('keyup', e => { if (DIR[e.code]) input[DIR[e.code]] = 0; if (e.code === 'ShiftLeft') P.sprint = false; });
 addEventListener('blur', stopInput); document.addEventListener('visibilitychange', () => document.hidden && stopInput());
@@ -391,16 +399,17 @@ function applyHour() { if (prefs.hour === 'live') clock.sync(); else clock.setHo
 function openMenu() {
   if ($('menu').open) return; paused = true; stopInput(); const m = $('menu'), opt = (v, l, c) => `<option value="${v}" ${String(c) === v ? 'selected' : ''}>${l}</option>`;
   m.innerHTML = `<h2>${L('選單', 'Menu')}</h2>
-<label>${L('畫質', 'Quality')}<select data-k="quality">${opt('auto', L('自動', 'Auto'), prefs.quality)}${opt('high', L('精細', 'High'), prefs.quality)}${opt('medium', L('均衡', 'Balanced'), prefs.quality)}${opt('low', L('流暢', 'Fast'), prefs.quality)}</select></label>
+<label>${L('畫質', 'Quality')}<select data-k="quality">${opt('auto', L(`自動（目前：${{ medium: '均衡', low: '流暢' }[pace.tier]}）`, `Auto (now ${{ medium: 'Balanced', low: 'Fast' }[pace.tier]})`), prefs.quality)}${opt('high', L('精細', 'High'), prefs.quality)}${opt('medium', L('均衡', 'Balanced'), prefs.quality)}${opt('low', L('流暢', 'Fast'), prefs.quality)}</select></label>
 <label>${L('音量', 'Volume')}<input data-k="volume" type="range" min="0" max="1" step=".05" value="${prefs.volume}"></label>
 <label>${L('塔鐘', 'Tower clock')}<select data-k="hour">${opt('live', L('與現實同步', 'Real time (JST)'), prefs.hour)}${opt('9.5', L('上午', 'Morning'), prefs.hour)}${opt('12.5', L('正午', 'Noon'), prefs.hour)}${opt('16', L('傍晚', 'Dusk'), prefs.hour)}${opt('21', L('夜晚', 'Night'), prefs.hour)}</select></label>
 <label>${L('減少閃爍與鏡頭震動', 'Reduce flicker and camera shake')}<input data-k="reduce" type="checkbox" ${prefs.reduce ? 'checked' : ''}></label>
+<label>${L('顯示幀率', 'Show frame rate')}<input data-k="fps" type="checkbox" ${fps.on ? 'checked' : ''}></label>
 <dl>${(touch ? [[L('左側拖曳', 'Left side'), L('移動', 'Move')], [L('右側拖曳', 'Right side'), L('視角', 'Look')], [L('輪盤', 'Wheel'), L('上：回復結晶，右：解毒劑', 'Up: crystal, right: antidote')]] : [['WASD／Shift', L('移動／疾跑', 'Move / sprint')], [L('滑鼠拖曳／滾輪', 'Drag / wheel'), L('視角／遠近', 'Look / zoom')], [L('左鍵', 'Left click'), L('四段連斬，按住 0.4 秒放開是劍技。疾跑中突刺，跳起後下劈，彈反後反擊', 'Four-hit combo. Hold 0.4 s and release for a sword skill. Sprint, jump or parry first for other strikes')], [L('右鍵', 'Right click'), L('彈反', 'Parry')], ['Space／C', L('閃避／跳躍', 'Dodge / jump')], ['Tab', L('鎖定', 'Lock on')], ['E／F／G', L('互動／回復結晶／解毒劑', 'Interact / crystal / antidote')], ['J／M', L('任務日誌／情報與地圖', 'Quest journal / intel and map')]]).map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
 <h3>${L('鎮上能玩的', 'Around town')}</h3><dl>${[[L('滿杯大賽', 'Brimfull Contest'), L('乾井酒館，找歐文報名', 'Dry Well Saloon, ask Owen')], [L('飛刃快手賽', 'Quick Hands'), L('街尾投擲場，或找朵特', 'The throwing range, or ask Dot')], [L('正午拔刃', 'High Noon Draw'), L('投擲場，或直接找瑪倫', 'The range, or ask Maren')]].map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
 <div class="row"><button data-a="close" type="button">${L('繼續遊玩', 'Resume')}</button><button data-a="gate" type="button">${L('回轉移門', 'Return to gate')}</button><button data-a="reset" type="button">${L('重來本層', 'Restart floor')}</button><a href="../../">${L('觀測塔首頁', 'Tower home')}</a></div>`;
   m.showModal();
 }
-$('menu').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; prefs[k] = k === 'reduce' ? e.target.checked : k === 'volume' ? +e.target.value : e.target.value; write(PREF, prefs); if (k === 'quality') applyQuality(); if (k === 'volume') sound.setVolume(prefs.volume); if (k === 'hour') { applyHour(); life?.arrange(true); } if (k === 'reduce') sky?.setReduceFlicker(prefs.reduce ? true : 'auto'); });
+$('menu').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; drawn = -1e9; prefs[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'volume' ? +e.target.value : e.target.value; write(PREF, prefs); if (k === 'quality') applyQuality(); if (k === 'fps') fps.set(prefs.fps); if (k === 'volume') sound.setVolume(prefs.volume); if (k === 'hour') { applyHour(); life?.arrange(true); } if (k === 'reduce') sky?.setReduceFlicker(prefs.reduce ? true : 'auto'); });
 $('menu').addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; if (a === 'gate') { respawn(); lair.follow(); } if (a === 'reset') { if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = L('再按一次，清除本層任務', 'Press again to clear this floor'); return; } Object.assign(save, { step: 0, wasp: 0, crawler: 0, bells: [], antidote: 0, cleared: false, hunt: null, side: null }); lair.sync(); quests.clear(false); persist(); cards.clear(); world.bells.forEach(b => b.reset()); world.door.k = 0; respawn(); } $('menu').close(); });
 $('menu').addEventListener('close', () => { paused = false; canvas.focus({ preventScroll: true }); });
 
@@ -463,11 +472,12 @@ function ambience(dt) {
   if ((mistT -= dt) > 0) return; const g = world.storm.v, low = tier() === 'low', C = camera.position; mistT = (low ? .5 : .2) / (1 + g * 3); const a = cam.yaw + Math.PI + (Math.random() - .5) * 2.1, d = 6 + Math.random() * 34, x = C.x + Math.sin(a) * d - 3 - g * 6, z = C.z + Math.cos(a) * d, y = height(x, z), s = 4 + Math.random() * 5 + g * 5;
   vfx.drift(x, y + .5 + Math.random() * (.6 + g * 2.6), z, s, 0xdcb27a, { alpha: .13 + g * .22, life: 3.4 - g, wind: [2.6 + g * 12, .6 + g * 2.6], ground: y - .2, rise: .1 });
 }
+let hpShown = -1, illShown = -1; // 數字變了才改畫面上的文字
 function hudFrame(dt) {
   if (bubble) { const q = bubble.q; if (q.tell <= 0 || game) { bubble.e.remove(); bubble = null; } else place(bubble.e, q.pos.x, q.pos.y + (q.base === 'sit' ? 1.6 : 1.95) * q.group.scale.y, q.pos.z, 14); }
   stage.frame(dt); if (game) { sound.setMood(world.roomAt(P.pos.x, P.pos.z) ? 'saloon' : 'town'); return; }
   for (const n of npcs) place(n.e, n.pos.x, n.pos.y + (n.short ? 1.95 : 2.25), n.pos.z, 26);
-  $('hp').style.width = P.hp / HP * 100 + '%'; $('hp').style.background = P.hp / HP < .25 ? '#c8321e' : P.hp / HP < .5 ? '#d9a21e' : ''; $('hpn').textContent = `${Math.ceil(P.hp)} / ${HP}`; $('poison').hidden = P.poison <= 0; $('poison').textContent = L(`中毒 ${Math.ceil(P.poison)}`, `Poison ${Math.ceil(P.poison)}`);
+  const hp = Math.ceil(P.hp); if (hp !== hpShown) { hpShown = hp; $('hp').style.width = P.hp / HP * 100 + '%'; $('hp').style.background = P.hp / HP < .25 ? '#c8321e' : P.hp / HP < .5 ? '#d9a21e' : ''; $('hpn').textContent = `${hp} / ${HP}`; } const ill = Math.max(0, Math.ceil(P.poison)); if (ill !== illShown) { illShown = ill; $('poison').hidden = !ill; $('poison').textContent = L(`中毒 ${ill}`, `Poison ${ill}`); }
   const h = $('hurt'); h.style.opacity = Math.max(0, (+h.style.opacity || 0) - dt * 2.2);
   const z = ZONES.find(q => q.test(P.pos.x, P.pos.z)); if (z !== zone) { zone = z; $('zone').children[0].textContent = tr(z.name); $('zone').children[1].textContent = tr(z.sub); $('zone').classList.add('on'); bannerT = 2.6; } if (bannerT > 0 && (bannerT -= dt) <= 0) $('zone').classList.remove('on');
   sound.setMood(boss.active && !boss.dead ? 'boss' : indoor > .5 ? 'saloon' : zone.id === 'town' ? 'town' : zone.id === 'ruins' || zone.id === 'arena' || zone.id === 'maze' ? 'ruins' : 'waste');
@@ -475,13 +485,15 @@ function hudFrame(dt) {
   drawMap(dt);
 }
 let last = 0;
+let veil = false; // 登入畫面整個蓋住時不畫，過場才會順
 function frame(now) {
-  requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(.05, raw); last = now; /* 第一格的時間戳可能早於開場記下的時間 */ if (running && !paused) watchSpeed(raw);
+  requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(.05, raw); last = now; /* 第一格的時間戳可能早於開場記下的時間 */ if (veil) return; fps.tick(now); if (running && !paused) pace.watch(now, raw);
   if (running && !paused) { if (stopT > 0) { stopT -= dt; step(dt * .06); } else step(dt); vfx.update(stopT > 0 ? dt * .35 : dt, camera.position); ambience(dt); } else if (!running) { T += dt; updateCamera(dt); avatar?.update(dt, { speed: 0 }); npcs.forEach(n => n.pose(T, 0)); life?.update(T, dt, camera.position); }
   if (sky) { sky.update(clock.tick(dt), dt); sky.applyLighting({ sun, hemi, fog: scene.fog, scene, distance: 120, target: P.pos }); night = clamp((1.1 - sun.intensity) / 1.1, 0, 1); { const k = smooth01((night - .35) / .35); sun.intensity *= 1 + k * 1.5; hemi.intensity *= 1 + k * .9; hemi.color.lerp(MOON, k * .55); } scene.environmentIntensity = (flatEnv && scene.environment === flatEnv ? 1.35 * (1 - night) ** 1.5 + .2 : 1.5 + night * .8) * (1 - indoor * .45); hemi.intensity *= 1.6 * (1 - indoor * (.3 - night * .3)); hemi.color.lerp(WARM[0], Math.max(indoor * .7, (1 - night) * .38)); hemi.groundColor.lerp(WARM[1], indoor * .7); }
   sun.target.position.copy(P.pos); sun.target.updateMatrixWorld();
   if (scene.fog?.density !== undefined) scene.fog.density = Math.max(scene.fog.density, .0024) * (1 - indoor * .8) + world.storm.v * .02 * (1 - indoor * .9); if (world.region && scene.fog) { scene.fog.density = .0085; scene.fog.color.multiplyScalar(.86); sun.intensity *= .92; }
   world.update(paused ? 0 : dt, T, camera.position, night, P.pos, { sun, hemi, fog: scene.fog }); sound.update(T, world.storm.v); if (running) hudFrame(dt);
+  if (paused && now - drawn < 500 && document.querySelector('dialog[open]')) return; drawn = now; // 選單開著時畫面是停的，一秒重畫兩次就夠
   vfx.light(sun, hemi, 0, scene.fog); if (tier() === 'low') renderer.render(scene, camera); else post.render(scene, camera, vfx.waves);
 }
 
@@ -494,16 +506,16 @@ function slim(root, n = 512) {
 async function boot() {
   $('load-text').textContent = L('踏出轉移門之前，先繫好領巾', 'Tie your scarf before you step through the gate'); if (LANG === 'en') $('loading').querySelector('h1').textContent = 'Rustwind Wastes';
   scene.add(cast.mesh); for (const d of NPCS) { const n = createTownsfolk(d), pos = new THREE.Vector3(d.x, height(d.x, d.z), d.z), e = label(); e.textContent = `${tr(d.name)}・${tr(d.role)}`; n.group.position.copy(pos); n.group.rotation.y = d.face; scene.add(n.group); n.pose(T, 0); npcs.push({ ...d, g: n.group, person: n.person, habit: n.person.o.habit, pose: n.pose, pos, e, solid: { x: d.x, z: d.z, r: .45 } }); world.solids.push(npcs.at(-1).solid); }
-  applyHour(); life = createLife({ scene, world, pools, floorAt: world.floorAt, player: P, clock }); targets = createTargets({ scene, world, pools }); boards();
+  await progress(.5); applyHour(); life = createLife({ scene, world, pools, floorAt: world.floorAt, player: P, clock }); targets = createTargets({ scene, world, pools }); boards();
   MOBS.forEach(spawnMob); for (const id of save.bells) world.bells.find(b => b.id === id)?.ring(); world.bells.forEach(b => { b.swing = 0; });
   applyQuality(); applyHour(); sound.setVolume(prefs.volume); drawQuest();
-  const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); flatEnv = firstEnv(renderer, scene, sky);
-  try { avatar = await loadHero(new URL('./assets/hero.glb', import.meta.url).href); } catch (e) { console.warn('[floor-033] 主角載入失敗，改用替身', e); }
+  fps.set((fps.asked && !touch) || !!prefs.fps); /* 觸控介面遇到 ?fps=1 會自己顯示 */ await progress(.56); const data = loadSkyData(); sky = new AincradSky({ renderer, scene, camera, preset: await loadPreset(new URL('./sky.json', import.meta.url).href), quality: TIERS[tier()][2], reduceFlicker: prefs.reduce ? true : 'auto' }); data.catch?.(() => {}); sky.update(clock.tick(0), 0); flatEnv = firstEnv(renderer, scene, sky);
+  await progress(.62); try { avatar = await loadHero(new URL('./assets/hero.glb', import.meta.url).href); } catch (e) { console.warn('[floor-033] 主角載入失敗，改用替身', e); }
   if (!avatar) { const f = createTownsfolk({ id: 'eli' }); avatar = { group: f.group, update: (dt, o) => f.pose(T + (o.walkPhase || 0), 0), playAction() {}, setForm() {}, triggerHitstop() {}, getState: () => ({ form: '' }) }; }
-  slim(avatar.group); avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene); sheath = createSheath(avatar, reach); lair = createLair(HOOK, LAIR); quests = createQuests(HOOK, SIDE); drawQuest();
+  await progress(.68); slim(avatar.group); avatar.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) lampLit(m, true); } }); shadowBody(avatar.group); scene.add(avatar.group); reach = createReach(avatar, scene); sheath = createSheath(avatar, reach); lair = createLair(HOOK, LAIR); quests = createQuests(HOOK, SIDE); drawQuest();
   P.pos.y = floorAt(P.pos.x, P.pos.z); avatar.group.position.copy(P.pos); avatar.group.rotation.y = P.yaw; camera.position.set(P.pos.x, P.pos.y + 3, P.pos.z + 7); look3.copy(P.pos).y += 1.5; last = performance.now(); requestAnimationFrame(frame);
-  if (!(DEV && Q.get('skip') === '1')) { const login = launchLinkStartLogin({ floorNumber: 33, floorTitle: L('鏽風荒漠與沉沙廢都', 'Rustwind Wastes'), allowCustomId: true, muted: true }); $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 800); playerId = (await login).playerId || playerId; } else $('loading').remove();
-  $('pid').textContent = playerId; boards(); $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true });
+  if (!(DEV && Q.get('skip') === '1')) { await progress(.75); while (drawn < 0) await breathe(); await progress(1); /* 先畫好第一格再進登入，跳過時立刻看得到場景 */ const login = launchLinkStartLogin({ floorNumber: 33, floorTitle: L('鏽風荒漠與沉沙廢都', 'Rustwind Wastes'), allowCustomId: true, muted: true }); $('loading').style.opacity = 0; setTimeout(() => { $('loading').remove(); veil = !running; }, 800); const done = loginKeys(touch ? '' : L('跳過 [Esc] ▸', 'SKIP [Esc] ▸')); playerId = (await login).playerId || playerId; veil = false; done(); } else $('loading').remove();
+  $('pid').textContent = playerId; boards(); $('hud').hidden = false; mountTouch(); running = true; paused = false; canvas.focus({ preventScroll: true }); sound.start(); addEventListener('pointerdown', () => sound.start(), { once: true }); if (soft && !touch) toast(L('瀏覽器沒有用到顯示卡，畫面會慢。到瀏覽器設定開啟「硬體加速」會順很多', 'Your browser is not using the graphics card, so this will be slow. Turning on hardware acceleration in browser settings helps a lot'), 8);
   window.__demo = { renderer, scene, camera, setView(p, t) { if (p) camera.position.fromArray(p); if (t) camera.lookAt(...t); } };
   if (DEV) window.__f033 = { get lair() { return lair; }, get quests() { return quests; }, cards, journal, warp, foes, hurt, HOOK, input, floorAt, stage, life, targets, get reach() { return reach; }, get game() { return game; }, start: n => play({ beer: createBeer, range: createRange, duel: createDuel }[n]), quit, talk, chat, sit, feed, greet, yard, boards, HP, pools, THREE, avatar, vfx, post, freeze, ambience, camera, P, cam, save, mobs, boss, world, stats, prefs, clock, renderer, scene, sun, npcs, step, attack, parry, dodge, jump, interact, advance, drawQuest, get lock() { return lock; }, set lock(x) { lock = x; }, get target() { return target; }, get night() { return night; }, set paused(x) { paused = x; }, spawnMob, kill };
 }

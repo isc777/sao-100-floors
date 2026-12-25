@@ -29,6 +29,7 @@
 | `beer.js`、`range.js`、`stage.js` | 三項比賽與共用的全畫面互動層 |
 | `creatures.js`、`sculpted.js` | 巨蜂、巨蜈、毒蠍 |
 | `vfx.js`、`sound.js` | 粒子與後製、即時合成的音效 |
+| `smooth.js` | 自動畫質、載入進度、跳過登入、幀率顯示 |
 
 `maze`、`hunt`、`lair`、`quests`、`riddle`、`journal`、`cast`、`folk`、`hero`、`batch`、`sculpted` 與第 16 層共用同一份寫法。任務進度、解謎與存檔直接使用共用模組：`docs/shared/quest-log`（S15）、`docs/shared/puzzles`（S18）、`docs/shared/aincrad-save`（S06）。
 
@@ -78,6 +79,15 @@
 用下列提示詞生成一張正方形圖，再執行 `python3 assets/bake-vfx.py assets 你的圖.png`，會取代 `marks.webp` 的四個形狀。
 
 > One square 2x2 grayscale VFX density-mask atlas, four equal precisely aligned quadrants, no borders, no text. Pure black background, white = full density, smooth density gradients, fine capillary detail. Top-left: horizontal brushed sword-slash filaments running left to right, brighter toward the lower part, touching both side edges. Top-right: sharp radial impact burst with uneven thin rays, centered. Bottom-left: top-down ring of splashing sand with ragged droplets, hollow center. Bottom-right: soft wispy mist cloud fading out before the quadrant edge. Black, grey and white only.
+
+## 慢的裝置
+
+- **自動畫質**：連續低於 30 幀會自動改成「流暢」並通知玩家；還是慢就再降低解析度（共用模組 S25），順了會調回來。選單裡自己選了畫質就不會再自動改。
+- **沒有顯示卡加速**：瀏覽器全靠處理器算圖時，一開始就用最省的設定，並提醒玩家開啟硬體加速。
+- **看不到就不畫**：登入畫面蓋住場景時不畫，選單開著時一秒重畫兩次。
+- **幀率**：選單可以打開，或在網址加 `?fps=1`（共用模組 S38）。
+
+登入畫面按 Esc 跳過；填完名字後的過場，Enter 與空白鍵也能跳過。
 
 ## 效能與測試
 
